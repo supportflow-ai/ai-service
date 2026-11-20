@@ -179,9 +179,7 @@ def disagreed_axes(record: TicketRecord) -> tuple[str, ...]:
     if record.label_a is None or record.label_b is None:
         return ()
     return tuple(
-        axis
-        for axis in AXES
-        if getattr(record.label_a, axis) != getattr(record.label_b, axis)
+        axis for axis in AXES if getattr(record.label_a, axis) != getattr(record.label_b, axis)
     )
 
 
