@@ -1,10 +1,9 @@
 """Quality gate, đóng băng và manifest (prompt mục 10, 11).
 
-Trạng thái mỗi kiểm tra: PASS, FAIL (lỗi thật), hoặc BLOCKED (thiếu dữ liệu hoặc quyết định của
-nhóm).
-Không đặt PASS khi chưa có bằng chứng thực thi. Thiếu hụt ghi kèm số liệu.
-Kết quả tổng: PASS khi mọi kiểm tra (trừ manifest, kiểm sau khi đóng băng) PASS; FAIL khi có FAIL;
-ngược lại BLOCKED.
+Trạng thái mỗi kiểm tra: PASS, WARN (cảnh báo, không chặn), FAIL (lỗi thật), hoặc BLOCKED
+(thiếu dữ liệu hoặc chờ quyết định của nhóm). Không đặt PASS khi chưa có bằng chứng thực thi.
+Kết quả tổng: FAIL nếu có FAIL; BLOCKED nếu có BLOCKED; ngược lại PASS (WARN vẫn cho PASS).
+Manifest chỉ kiểm sau khi đóng băng và không tính vào kết quả tổng.
 """
 
 from __future__ import annotations
@@ -17,6 +16,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from training.data_pipeline.dedup import Item, cross_near_duplicates
+from training.data_pipeline.gold import policy_context
 from training.data_pipeline.schema import CATEGORY_CODES, TicketRecord
 from training.data_pipeline.split import (
     CHALLENGE_GROUPS,
@@ -30,7 +30,7 @@ from training.data_pipeline.store import sha256_file, write_csv, write_jsonl
 from training.data_pipeline.writers import concentration_warnings
 
 SPLITS = ("train", "validation", "calibration", "test", "challenge")
-PASS, FAIL, BLOCKED = "PASS", "FAIL", "BLOCKED"
+PASS, WARN, FAIL, BLOCKED = "PASS", "WARN", "FAIL", "BLOCKED"
 MANIFEST_CHECK = "manifest_checksum"
 CSV_COLUMNS = [
     "ticket_id",
@@ -38,6 +38,7 @@ CSV_COLUMNS = [
     "source",
     "label_status",
     "resolution",
+    "audit_batch_id",
     "category_label",
     "impact_label",
     "urgency_label",
@@ -61,7 +62,9 @@ class GateConfig:
     kappa_min: dict[str, float | None] = field(
         default_factory=lambda: {"category": None, "impact": None, "urgency": None}
     )  # None = chưa đặt ngưỡng
-    calibration_configured: bool = False  # nhóm chưa định mức calibration
+    calibration_quota: int | None = None  # mẫu mỗi Category; None = nhóm chưa định mức
+    gold_policy: str | None = None  # None = nhóm chưa chọn kịch bản
+    agreement_audit_rate: float | None = None  # chỉ dùng khi gold_policy = agreement_audited
 
 
 def _check(check_id: str, name: str, status: str, detail: str, numbers: dict | None = None):
@@ -74,14 +77,23 @@ def _check(check_id: str, name: str, status: str, detail: str, numbers: dict | N
     }
 
 
-def _schema_errors(records: list[dict]) -> list[str]:
+def _schema_errors(records: list[dict], policy: str | None) -> list[str]:
     errors = []
+    context = policy_context(policy)
     for record in records:
         try:
-            TicketRecord.model_validate(record)
+            TicketRecord.model_validate(record, context=context)
         except ValidationError as exc:
             errors.append(f"{record.get('ticket_id')}: {exc.errors()[0]['msg'][:160]}")
     return errors
+
+
+def _count(records: list[dict], key: str) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for record in records:
+        value = str(record.get(key) or "(trống)")
+        out[value] = out.get(value, 0) + 1
+    return dict(sorted(out.items()))
 
 
 def run_gate(
@@ -93,6 +105,7 @@ def run_gate(
     fingerprint_again: str | None,
     kappa_report: dict | None,
     manifest_dir: Path | None = None,
+    audit: dict | None = None,
 ) -> dict:
     """Chạy toàn bộ kiểm tra. `records` là mọi bản ghi đầu vào; `assignment` là phân công tập."""
     split_records = [
@@ -102,10 +115,11 @@ def run_gate(
     for record in split_records:
         by_split[record["split"]].append(record)
     eval_records = [r for s in EVAL_SPLITS for r in by_split[s]]
+    policy = config.gold_policy
     checks: list[dict] = []
 
     # 1. Schema và taxonomy: mọi bản ghi phải qua schema (gồm Category, Impact, Urgency).
-    errors = _schema_errors(records)
+    errors = _schema_errors(records, policy)
     if not records:
         checks.append(_check("schema_taxonomy", "Schema và taxonomy", BLOCKED, "Chưa có bản ghi."))
     elif errors:
@@ -137,9 +151,13 @@ def run_gate(
             _check("unique_ticket_id", "ticket_id không trùng", BLOCKED, "Chưa có bản ghi.")
         )
     else:
-        status = PASS if dup == 0 else FAIL
         checks.append(
-            _check("unique_ticket_id", "ticket_id không trùng", status, f"{dup} ID trùng.")
+            _check(
+                "unique_ticket_id",
+                "ticket_id không trùng",
+                PASS if dup == 0 else FAIL,
+                f"{dup} ID trùng.",
+            )
         )
 
     # 3. PII đã rà soát. Chưa rà soát là BLOCKED (chờ người), không phải FAIL.
@@ -170,12 +188,11 @@ def run_gate(
             _check("group_leakage", "Không rò rỉ nhóm", BLOCKED, "Chưa có phân công tập.")
         )
     else:
-        status = PASS if not leaking else FAIL
         checks.append(
             _check(
                 "group_leakage",
                 "Không rò rỉ nhóm",
-                status,
+                FAIL if leaking else PASS,
                 f"{len(leaking)} nhóm nằm ở nhiều tập.",
                 {"groups": leaking[:10]},
             )
@@ -194,12 +211,11 @@ def run_gate(
             )
         )
     else:
-        status = PASS if not bad_source and not bad_label else FAIL
         checks.append(
             _check(
                 "eval_composition",
                 "Thành phần tập đánh giá",
-                status,
+                FAIL if bad_source or bad_label else PASS,
                 f"{len(bad_source)} dòng sai nguồn, {len(bad_label)} dòng không phải gold.",
                 {"bad_source": bad_source[:5], "not_gold": bad_label[:5]},
             )
@@ -207,15 +223,10 @@ def run_gate(
 
     # 6. Biến thể tổng hợp không nằm ở tập đánh giá và không có cha ở tập đánh giá.
     eval_ids = {r["ticket_id"] for r in eval_records}
-    synth_in_eval = [
+    synth_bad = [
         r["ticket_id"]
         for r in split_records
-        if r["source"] == "synthetic" and r["split"] != "train"
-    ]
-    synth_parent_eval = [
-        r["ticket_id"]
-        for r in split_records
-        if r["source"] == "synthetic" and r.get("parent_id") in eval_ids
+        if r["source"] == "synthetic" and (r["split"] != "train" or r.get("parent_id") in eval_ids)
     ]
     if not split_records:
         checks.append(
@@ -227,32 +238,38 @@ def run_gate(
             )
         )
     else:
-        bad = synth_in_eval + synth_parent_eval
-        status = PASS if not bad else FAIL
         checks.append(
             _check(
                 "synthetic_isolation",
                 "Tổng hợp không rò vào đánh giá",
-                status,
-                f"{len(bad)} vi phạm.",
+                FAIL if synth_bad else PASS,
+                f"{len(synth_bad)} vi phạm.",
             )
         )
 
-    # 7. Gold chỉ khi đã phân xử (resolution = adjudicated).
+    # 7. Gold có bằng chứng: phân xử, hoặc (kịch bản B) lô kiểm mẫu đã chấp nhận.
     gold = [r for r in split_records if r["label_status"] == "gold"]
-    gold_not_adjudicated = [r["ticket_id"] for r in gold if r.get("resolution") != "adjudicated"]
-    if not gold:
-        checks.append(
-            _check("gold_evidence", "Gold có bằng chứng phân xử", BLOCKED, "Chưa có gold nào.")
+    bad_gold = [
+        r["ticket_id"]
+        for r in gold
+        if not (
+            r.get("resolution") == "adjudicated"
+            or (
+                r.get("resolution") == "agreement"
+                and r.get("audit_batch_id")
+                and policy == "agreement_audited"
+            )
         )
+    ]
+    if not gold:
+        checks.append(_check("gold_evidence", "Gold có bằng chứng", BLOCKED, "Chưa có gold nào."))
     else:
-        status = PASS if not gold_not_adjudicated else FAIL
         checks.append(
             _check(
                 "gold_evidence",
-                "Gold có bằng chứng phân xử",
-                status,
-                f"{len(gold_not_adjudicated)} gold không có phân xử.",
+                "Gold có bằng chứng",
+                FAIL if bad_gold else PASS,
+                f"{len(bad_gold)} gold thiếu bằng chứng phân xử hoặc lô kiểm mẫu.",
             )
         )
 
@@ -270,25 +287,22 @@ def run_gate(
         )
     else:
         pairs = cross_near_duplicates(eval_items, train_items)
-        status = PASS if not pairs else FAIL
         checks.append(
             _check(
                 "cross_split_duplicates",
                 "Không trùng gần giữa các tập",
-                status,
+                FAIL if pairs else PASS,
                 f"{len(pairs)} cặp ≥ 0,95.",
                 {"pairs": pairs[:5]},
             )
         )
 
-    # 9. Mục tiêu tối thiểu theo Category và theo tập.
+    # 9. Mức tối thiểu theo Category. Train chỉ đếm mẫu do người viết hoặc nguồn thật tạo ra.
     shortage: dict[str, dict[str, int]] = {}
     counts: dict[str, dict[str, int]] = {}
     for split in ("train", "validation", "test"):
         counts[split] = {c: 0 for c in CATEGORY_CODES}
         for r in by_split[split]:
-            # Mức tối thiểu chỉ đếm mẫu do người viết/nguồn thật tạo ra. Biến thể tổng hợp
-            # không được dùng để bù số lượng (chỉ đạo của nhóm); số biến thể báo riêng.
             if r.get("category_label") and r["source"] != "synthetic":
                 counts[split][r["category_label"]] += 1
         need = config.min_per_category[split]
@@ -303,19 +317,18 @@ def run_gate(
         )
     else:
         total_short = sum(sum(v.values()) for v in shortage.values())
-        status = PASS if not shortage else BLOCKED
         checks.append(
             _check(
                 "min_per_category",
                 "Đủ mẫu tối thiểu theo Category",
-                status,
-                f"Thiếu {total_short} mẫu (ghi theo tập và Category). Thiếu hụt là BLOCKED, "
-                f"không bù bằng dữ liệu sinh.",
+                BLOCKED if shortage else PASS,
+                f"Thiếu {total_short} mẫu (ghi theo tập và Category). "
+                "Thiếu hụt là BLOCKED, không bù bằng dữ liệu sinh.",
                 {"shortage": shortage, "targets": config.min_per_category},
             )
         )
 
-    # 10. Nhóm lỗi challenge.
+    # 10. Nhóm lỗi challenge (7 nhóm). Nhóm chưa có thẻ được ghi là 0.
     challenge = by_split["challenge"]
     per_group = {g: 0 for g in CHALLENGE_GROUPS}
     for r in challenge:
@@ -342,9 +355,13 @@ def run_gate(
         )
     else:
         fp = split_fingerprint(assignment)
-        status = PASS if fp == fingerprint_again else FAIL
         checks.append(
-            _check("split_reproducible", "Chia tập tái lập", status, f"fingerprint {fp[:12]}…")
+            _check(
+                "split_reproducible",
+                "Chia tập tái lập",
+                PASS if fp == fingerprint_again else FAIL,
+                f"fingerprint {fp[:12]}…",
+            )
         )
 
     # 12. Kappa theo trục với ngưỡng do nhóm đặt.
@@ -429,30 +446,120 @@ def run_gate(
             )
         )
     else:
-        status = PASS if excluded >= len(conflicts) else FAIL
         checks.append(
             _check(
                 "writer_annotator_conflict",
                 "Người gán không trùng người viết",
-                status,
+                PASS if excluded >= len(conflicts) else FAIL,
                 f"{len(conflicts)} ca trùng, {excluded} ca đã loại khỏi kappa.",
             )
         )
 
-    # 15. Mức calibration do nhóm định.
-    if not config.calibration_configured:
+    # 15. Chính sách gold: nhóm phải chọn (A hoặc B). Chưa chọn là BLOCKED.
+    if policy is None:
+        checks.append(
+            _check(
+                "gold_policy",
+                "Chính sách gold đã được chọn",
+                BLOCKED,
+                "Nhóm chưa chọn: adjudicated_only (kịch bản A) "
+                "hoặc agreement_audited (kịch bản B).",
+            )
+        )
+    else:
+        checks.append(
+            _check("gold_policy", "Chính sách gold đã được chọn", PASS, f"Đã chọn: {policy}.")
+        )
+
+    # 16. Kiểm mẫu ca đồng thuận (chỉ kịch bản B). Ở kịch bản A không áp dụng; chưa chọn thì chờ.
+    if policy is None:
+        checks.append(
+            _check(
+                "agreement_audit",
+                "Kiểm mẫu ca đồng thuận",
+                BLOCKED,
+                "Chờ nhóm chọn chính sách gold.",
+            )
+        )
+    elif policy != "agreement_audited":
+        checks.append(
+            _check("agreement_audit", "Kiểm mẫu ca đồng thuận", PASS, "Không áp dụng (kịch bản A).")
+        )
+    elif config.agreement_audit_rate is None:
+        checks.append(
+            _check("agreement_audit", "Kiểm mẫu ca đồng thuận", BLOCKED, "Tỷ lệ kiểm mẫu chưa đặt.")
+        )
+    elif audit is None:
+        checks.append(
+            _check("agreement_audit", "Kiểm mẫu ca đồng thuận", BLOCKED, "Chưa có lượt kiểm mẫu.")
+        )
+    elif audit["accepted"]:
+        checks.append(
+            _check(
+                "agreement_audit",
+                "Kiểm mẫu ca đồng thuận",
+                PASS,
+                f"Lô {audit['batch_id']} được chấp nhận ({audit['sampled']} ca mẫu).",
+                audit,
+            )
+        )
+    elif audit["overturned"]:
+        checks.append(
+            _check(
+                "agreement_audit",
+                "Kiểm mẫu ca đồng thuận",
+                FAIL,
+                f"{len(audit['overturned'])} ca bị lật nhãn. Lô bị từ chối.",
+                audit,
+            )
+        )
+    else:
+        reason = "tập ứng viên đã đổi" if audit["stale"] else "chưa đủ quyết định hợp lệ"
+        checks.append(
+            _check(
+                "agreement_audit",
+                "Kiểm mẫu ca đồng thuận",
+                BLOCKED,
+                f"Lô chưa chấp nhận: {reason}.",
+                audit,
+            )
+        )
+
+    # 17. Calibration: cảnh báo, không chặn cổng. Khi nhỏ, lượt ML dùng GroupKFold out-of-fold.
+    cal_counts = {c: 0 for c in CATEGORY_CODES}
+    for r in by_split["calibration"]:
+        if r.get("category_label"):
+            cal_counts[r["category_label"]] += 1
+    if config.calibration_quota is None:
         checks.append(
             _check(
                 "calibration_quota",
                 "Mức calibration",
-                BLOCKED,
-                "Nhóm chưa định mức calibration. Không tự tạo dữ liệu.",
+                WARN,
+                "Nhóm chưa định mức calibration. Không tự tạo dữ liệu. "
+                "Khi calibration nhỏ, lượt ML dùng GroupKFold out-of-fold.",
+                {"calibration_by_category": cal_counts},
             )
         )
     else:
-        checks.append(_check("calibration_quota", "Mức calibration", PASS, "Đã định mức."))
+        short_cal = {
+            c: config.calibration_quota - n
+            for c, n in cal_counts.items()
+            if n < config.calibration_quota
+        }
+        checks.append(
+            _check(
+                "calibration_quota",
+                "Mức calibration",
+                WARN if short_cal else PASS,
+                "Thiếu calibration ở một số Category: lượt ML dùng GroupKFold out-of-fold."
+                if short_cal
+                else "Đạt mức đã định.",
+                {"shortage": short_cal},
+            )
+        )
 
-    # 16. Manifest (chỉ có sau khi đóng băng; không tính vào kết quả tổng).
+    # 18. Manifest (chỉ có sau khi đóng băng; không tính vào kết quả tổng).
     if manifest_dir is not None and (manifest_dir / "MANIFEST.json").is_file():
         problems = verify_manifest(manifest_dir)
         checks.append(
@@ -483,6 +590,7 @@ def run_gate(
     return {
         "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "overall": overall,
+        "warnings": [c["id"] for c in checks if c["status"] == WARN],
         "checks": checks,
         "stats": {
             "records": len(records),
@@ -500,23 +608,30 @@ def run_gate(
             "by_source": _count(split_records, "source"),
             "by_label_status": _count(split_records, "label_status"),
             "by_resolution": _count(split_records, "resolution"),
+            "by_split_resolution": _resolution_by_split(by_split),
         },
     }
 
 
-def _count(records: list[dict], key: str) -> dict[str, int]:
-    out: dict[str, int] = {}
-    for record in records:
-        value = str(record.get(key) or "(trống)")
-        out[value] = out.get(value, 0) + 1
-    return dict(sorted(out.items()))
+def _resolution_by_split(by_split: dict[str, list[dict]]) -> dict[str, dict]:
+    """Tỷ lệ agreement và adjudicated theo tập. Dùng cho manifest và báo cáo kịch bản B."""
+    out: dict[str, dict] = {}
+    for split, rows in by_split.items():
+        agreement = sum(r.get("resolution") == "agreement" for r in rows)
+        adjudicated = sum(r.get("resolution") == "adjudicated" for r in rows)
+        total = agreement + adjudicated
+        out[split] = {
+            "agreement": agreement,
+            "adjudicated": adjudicated,
+            "share_agreement": round(agreement / total, 4) if total else None,
+        }
+    return out
 
 
 def write_dataset(
     split_records: list[dict], out_dir: Path, *, manifest_meta: dict, gate: dict
 ) -> dict:
-    """Ghi JSONL và CSV cho từng tập, cùng MANIFEST.json (SHA-256 từng file). Chỉ gọi khi gate "
-    "PASS."""
+    """Ghi JSONL, CSV từng tập và MANIFEST.json (SHA-256). Chỉ gọi khi gate PASS."""
     out_dir.mkdir(parents=True, exist_ok=True)
     files: dict[str, dict] = {}
     for split in SPLITS:
@@ -534,8 +649,10 @@ def write_dataset(
         "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "quality_gate": {
             "overall": gate["overall"],
+            "warnings": gate.get("warnings", []),
             "checks": {c["id"]: c["status"] for c in gate["checks"]},
         },
+        "resolution_by_split": gate["stats"]["by_split_resolution"],
         "files": files,
     }
     (out_dir / "MANIFEST.json").write_text(
@@ -551,8 +668,7 @@ def _flat(record: dict) -> dict:
 
 
 def verify_manifest(out_dir: Path) -> list[str]:
-    """Kiểm SHA-256 và số dòng của từng file theo MANIFEST.json. Trả về danh sách lỗi (rỗng = "
-    "khớp)."""
+    """Kiểm SHA-256 và số dòng từng file theo MANIFEST.json. Trả về lỗi (rỗng = khớp)."""
     manifest = json.loads((out_dir / "MANIFEST.json").read_text(encoding="utf-8"))
     problems = []
     for name, meta in manifest["files"].items():
@@ -575,6 +691,9 @@ def render_markdown(gate: dict, title: str) -> str:
         f"**Kết quả tổng: {gate['overall']}**",
         "",
     ]
+    if gate.get("warnings"):
+        lines.append(f"Cảnh báo (không chặn cổng): {', '.join(gate['warnings'])}")
+        lines.append("")
     lines += ["| Kiểm tra | Trạng thái | Chi tiết |", "| --- | --- | --- |"]
     for check in gate["checks"]:
         lines.append(f"| {check['name']} | {check['status']} | {check['detail']} |")
@@ -589,9 +708,17 @@ def render_markdown(gate: dict, title: str) -> str:
         f"- Theo trạng thái nhãn: {stats['by_label_status']}",
         f"- Theo resolution: {stats['by_resolution']}",
         "",
+        "### Tỷ lệ agreement và adjudicated theo tập",
+        "",
+        "| Tập | agreement | adjudicated | tỷ lệ agreement |",
+        "| --- | --- | --- | --- |",
     ]
-    lines.append(
-        "Trạng thái BLOCKED nghĩa là thiếu dữ liệu hoặc chờ quyết định của nhóm. Đây không phải "
-        "lỗi dữ liệu."
-    )
+    for split, row in stats["by_split_resolution"].items():
+        share = "" if row["share_agreement"] is None else f"{row['share_agreement']:.1%}"
+        lines.append(f"| {split} | {row['agreement']} | {row['adjudicated']} | {share} |")
+    lines += [
+        "",
+        "Trạng thái BLOCKED nghĩa là thiếu dữ liệu hoặc chờ quyết định của nhóm. "
+        "Đây không phải lỗi dữ liệu.",
+    ]
     return "\n".join(lines) + "\n"

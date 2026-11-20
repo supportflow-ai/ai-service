@@ -98,6 +98,23 @@ def _row(index: int, text: str, label: str) -> sources.SourceRow:
     return sources.SourceRow(f"tasksource-train-{index:05d}", "train", text, label)
 
 
+def test_language_detection_sets_its_own_seed_so_results_do_not_depend_on_global_state():
+    from langdetect import DetectorFactory
+
+    texts = [
+        "I cannot connect to the VPN from my home",
+        "Ich kann nicht mit der VPN verbinden, bitte helfen",
+        "Tôi không kết nối được VPN và máy in",
+    ]
+    DetectorFactory.seed = 12345
+    first = [sources.guess_language(text) for text in texts]
+    assert DetectorFactory.seed == 0  # hàm đặt seed cố định sau mỗi lần gọi
+    DetectorFactory.seed = 999  # một đoạn mã khác đổi seed toàn cục
+    second = [sources.guess_language(text) for text in texts]
+    assert first == second == ["en", "de", "vi"]
+    assert [sources.guess_language(text) for text in texts] == first
+
+
 def test_selection_skips_duplicates_and_length_outliers_and_balances_labels():
     rows = [
         _row(0, "Máy in không in được từ sáng nay", "Fileservice"),

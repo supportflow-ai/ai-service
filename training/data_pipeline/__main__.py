@@ -172,6 +172,40 @@ def cmd_split(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_pii_queue(args: argparse.Namespace) -> int:
+    _emit(pipeline.run_pii_queue(pipeline.load_config(Path(args.config))))
+    return 0
+
+
+def cmd_audit(args: argparse.Namespace) -> int:
+    try:
+        _emit(pipeline.run_audit(pipeline.load_config(Path(args.config))))
+    except (RuntimeError, ValueError) as exc:
+        print(f"Từ chối: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
+def cmd_promote(args: argparse.Namespace) -> int:
+    try:
+        report = pipeline.run_promote(
+            pipeline.load_config(Path(args.config)),
+            audit_review=Path(args.audit_review) if args.audit_review else None,
+        )
+    except (RuntimeError, ValueError) as exc:
+        print(f"Từ chối: {exc}", file=sys.stderr)
+        return 2
+    _emit(
+        {
+            "policy": report["policy"],
+            "promoted": report["promoted"],
+            "promoted_agreement": report["promoted_agreement"],
+            "skipped": len(report["skipped"]),
+        }
+    )
+    return 0
+
+
 def cmd_agreement(args: argparse.Namespace) -> int:
     ann_a, _ = labeling.read_annotations(Path(args.a))
     ann_b, _ = labeling.read_annotations(Path(args.b))
@@ -288,6 +322,25 @@ def build_parser() -> argparse.ArgumentParser:
         "Đóng băng v1 và MANIFEST.json (chỉ khi gate PASS)",
         cmd_freeze,
         ("--config", {"required": True}),
+    )
+    add(
+        "pii-queue",
+        "Hàng đợi rà soát PII cho ca đã gộp nhãn",
+        cmd_pii_queue,
+        ("--config", {"required": True}),
+    )
+    add(
+        "audit-agreement",
+        "Kịch bản B: lấy mẫu ca đồng thuận để người làm chính kiểm",
+        cmd_audit,
+        ("--config", {"required": True}),
+    )
+    add(
+        "promote-gold",
+        "Gán gold theo chính sách đã chọn (B cần lô đã kiểm mẫu)",
+        cmd_promote,
+        ("--config", {"required": True}),
+        ("--audit-review", {"default": ""}),
     )
     add(
         "agreement",

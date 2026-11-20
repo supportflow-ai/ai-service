@@ -37,6 +37,9 @@ FOCUS_TO_CHALLENGE: dict[str, str] = {
     "code-switching": "Code-switching",
     "nhiều ý định": "Nhiều ý định",
     "thiếu ngữ cảnh": "Thiếu bối cảnh",
+    "gần nhau": "Gần nhau",
+    "nhạy cảm": "Nhạy cảm",
+    "prompt injection": "Prompt injection",
 }
 EVAL_SPLITS = ("validation", "test", "challenge")
 EVAL_SOURCES = frozenset({"real", "surveyed"})

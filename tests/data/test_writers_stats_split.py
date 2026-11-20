@@ -343,7 +343,8 @@ def test_gate_is_blocked_with_no_data_and_names_each_missing_piece():
     assert gate["overall"] == "BLOCKED"
     assert statuses["schema_taxonomy"] == "BLOCKED"
     assert statuses["kappa"] == "BLOCKED"
-    assert statuses["calibration_quota"] == "BLOCKED"
+    assert statuses["calibration_quota"] == "WARN"
+    assert statuses["gold_policy"] == "BLOCKED"
     assert statuses["writer_concentration"] == "BLOCKED"
     assert statuses["manifest_checksum"] == "BLOCKED"
 
@@ -382,7 +383,7 @@ def test_gate_passes_only_when_every_gating_check_passes(four_challenge_groups, 
         challenge_target=1,
         writer_share_max=0.9,
         kappa_min={"category": 0.0, "impact": 0.0, "urgency": 0.0},
-        calibration_configured=True,
+        gold_policy="adjudicated_only",
     )
     gate = quality.run_gate(
         records,
@@ -393,8 +394,11 @@ def test_gate_passes_only_when_every_gating_check_passes(four_challenge_groups, 
         kappa_report=_kappa(),
     )
     gating = {c["id"]: c["status"] for c in gate["checks"] if c["id"] != "manifest_checksum"}
-    assert all(status == "PASS" for status in gating.values()), gating
+    # Calibration chưa định mức là WARN, không chặn cổng.
+    assert gating["calibration_quota"] == "WARN"
+    assert all(status in {"PASS", "WARN"} for status in gating.values()), gating
     assert gate["overall"] == "PASS"
+    assert gate["warnings"] == ["calibration_quota"]
 
     split_records = [
         dict(r, split=first["assignment"][r["ticket_id"]])

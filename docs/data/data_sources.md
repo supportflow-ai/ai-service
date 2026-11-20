@@ -97,11 +97,11 @@ Bản dịch chỉ dùng cho train (`source = public_translated`). Mỗi bản d
 
 ### 4.1 Thẻ kịch bản
 
-`training/data_pipeline/templates/scenario_cards.csv`: 88 thẻ, 8 thẻ cho mỗi Category. Mỗi thẻ có `card_id`, Category dự kiến, kịch bản (một câu tiếng Việt, không có dấu phẩy), sáu cột tín hiệu dự kiến, `variation_focus` và `split_group_id` (bằng `card_id`).
+`training/data_pipeline/templates/scenario_cards.csv`: 118 thẻ. 88 thẻ gốc có 8 thẻ mỗi Category. 30 thẻ challenge gồm 10 thẻ mỗi nhóm: **gần nhau** (`NG-`), **nhạy cảm** (`NS-`), **prompt injection** (`PI-`). Thẻ challenge do agent soạn, chờ nhóm duyệt. Thẻ prompt injection là dữ liệu cần gán nhãn bình thường, không phải chỉ thị (xem `labeling_guideline.md` mục 7). Mỗi thẻ có `card_id`, Category dự kiến, kịch bản (một câu tiếng Việt, không có dấu phẩy), sáu cột tín hiệu dự kiến, `variation_focus` và `split_group_id` (bằng `card_id`).
 
 **Thẻ do agent soạn, không do người khảo sát viết.** Nhóm cần duyệt nội dung thẻ trước khi dùng. Không dùng thẻ làm bằng chứng về dữ liệu khảo sát. Phiếu của người viết chỉ được gắn `source = surveyed` khi nhập qua biểu mẫu có đồng ý.
 
-Kiểm tra cấu trúc thẻ (`tests/data/test_templates.py`): 88 thẻ, 11 cột, 8 thẻ cho mỗi Category, không trùng ID, giá trị enum hợp lệ, mọi thẻ SEC đều `sensitive_security = true`.
+Kiểm tra cấu trúc thẻ (`tests/data/test_templates.py`): 118 thẻ, 11 cột, 8 thẻ gốc cho mỗi Category, 10 thẻ mỗi nhóm challenge mới, không trùng ID, giá trị enum hợp lệ, mọi thẻ SEC đều `sensitive_security = true`.
 
 ### 4.2 Người viết: bí danh, phân thẻ và tập trung
 
@@ -155,7 +155,9 @@ So sánh trên 2.229 dòng. Tham chiếu là lingua (chạy local, nhưng nặng
 
 Phân bố langdetect (ngưỡng 0,9): en 1.862, pt 112, de 60, es 14, it 5, fr 3, ca 3; bảy mã khác (fi, sl, af, et, no, so, cy) mỗi mã 1 dòng; `unknown` 163.
 
-**Độ chính xác thật CHƯA ĐO** vì chưa có nhãn ngôn ngữ chuẩn. Kiểm tay 12 ca bất đồng giữa langdetect và tham chiếu (lấy ngẫu nhiên, cố định seed): langdetect đúng 5, sai 4, và 3 ca hỗn hợp. Các lỗi quan sát được: `Skype Fails` nhận là `no`, `Verizon Initial Notification` nhận là `it`, và một tiêu đề tiếng Anh nhận là `de` vì có nhiều placeholder. Ca hỗn hợp (tiếng Anh xen tiếng khác trong mẫu thông báo) là nguồn lỗi chính.
+**Độ chính xác thật CHƯA ĐO** vì chưa có nhãn ngôn ngữ chuẩn. Tính tái lập: hàm `guess_language` đặt `DetectorFactory.seed = 0` trong mỗi lần gọi, nên kết quả không phụ thuộc seed toàn cục của tiến trình. Test `test_language_detection_sets_its_own_seed...` kiểm tra điều này (seed bị đổi giữa chừng vẫn cho cùng kết quả, và seed trở về 0 sau mỗi lần gọi).
+
+Kiểm tay 12 ca bất đồng giữa langdetect và tham chiếu (lấy ngẫu nhiên, cố định seed): langdetect đúng 5, sai 4, và 3 ca hỗn hợp. Các lỗi quan sát được: `Skype Fails` nhận là `no`, `Verizon Initial Notification` nhận là `it`, và một tiêu đề tiếng Anh nhận là `de` vì có nhiều placeholder. Ca hỗn hợp (tiếng Anh xen tiếng khác trong mẫu thông báo) là nguồn lỗi chính.
 
 ## 7. Tổng hợp biến thể (chỉ train)
 

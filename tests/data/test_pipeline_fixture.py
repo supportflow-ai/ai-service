@@ -150,7 +150,13 @@ def test_split_and_gate_are_blocked_on_fixture_and_freeze_is_refused(tmp_path):
     gate = json.loads((processed / "splits" / "gate.json").read_text(encoding="utf-8"))
     assert gate["overall"] == "BLOCKED"
     statuses = {c["id"]: c["status"] for c in gate["checks"]}
-    assert statuses["kappa"] == "BLOCKED" and statuses["calibration_quota"] == "BLOCKED"
+    assert statuses["kappa"] == "BLOCKED" and statuses["calibration_quota"] == "WARN"
+    assert statuses["gold_policy"] == "BLOCKED"
+    # Đã gộp nhãn thì các ca phải được phân tập (lỗi đường dẫn adjudicated đã sửa).
+    assignment = json.loads((processed / "splits" / "assignment.json").read_text(encoding="utf-8"))
+    human = {k for k in assignment if not k.startswith("SY-")}
+    assert human == {"SV-00001", "SV-00002", "SV-00008", "PT-FX-T5"}
+    assert all(assignment[k] == "train" for k in assignment)  # chưa có gold trong fixture
     assert statuses["eval_composition"] == "BLOCKED"  # không có gold trong fixture
 
     with pytest.raises(RuntimeError, match="Không đóng băng"):

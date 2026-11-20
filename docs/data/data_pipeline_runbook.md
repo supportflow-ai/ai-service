@@ -24,6 +24,26 @@ Chạy từ gốc `ai-service`, trong venv Python 3.12 có `pip install -r requi
 
 Ghi chú: `split` chạy cổng sau mỗi lần. Báo cáo cổng nằm ở `docs/data/data_quality_report.md` (tạo tự động, không sửa tay). Bước 15 từ chối khi cổng chưa PASS.
 
+## 1b. Gold: kịch bản A và kịch bản B
+
+Chính sách gold do nhóm chọn trong `[gates] gold_policy`. Chưa chọn thì cổng ghi BLOCKED và không tạo gold.
+
+| Bước | Lệnh | Khi nào | Đầu ra |
+| --- | --- | --- | --- |
+| G1 | `pii-queue --config <cấu hình>` | Sau `merge-labels` | `labels/pii_queue.csv`. Người rà soát điền `reviewed` hoặc `flagged` vào `labels/pii_review.csv` |
+| G2 | `audit-agreement --config <cấu hình>` | Chỉ khi `gold_policy = agreement_audited` và có `agreement_audit_rate` | `labels/audit_state.json`, `labels/audit_queue.csv` |
+| G3 | Người làm chính điền `confirm` hoặc `overturn` trong `labels/audit_review.csv` | Sau G2 | Thủ công |
+| G4 | `promote-gold --config <cấu hình> --audit-review labels/audit_review.csv` | Sau G1 (và G3 nếu chọn B) | `labels/gold_stage.jsonl`, `labels/promotion_report.json`, `labels/audit_decision.json` |
+
+Quy tắc của G4:
+- Kịch bản A (`adjudicated_only`): gán gold cho ca `adjudicated` đủ điều kiện. Ca đồng thuận không là gold.
+- Kịch bản B (`agreement_audited`): gán gold cho ca `adjudicated` như trên, và cho ca đồng thuận khi lô được chấp nhận. Lô bị từ chối nếu có `overturn`, thiếu quyết định, người rà soát là người gán hoặc người viết, hoặc tập ứng viên đã đổi.
+- Ca không có PII được rà soát, hoặc có cờ `needs-context` hoặc `skip`, không bao giờ thành gold.
+
+Chạy `audit-agreement` hoặc `promote-gold` khi chưa chọn chính sách thì lệnh từ chối và thoát mã 2. Kịch bản B **chưa bật**. Chỉ bật khi nhóm xác nhận bằng cấu hình.
+
+Báo cáo: tỷ lệ `agreement` và `adjudicated` theo từng tập nằm trong `docs/data/data_quality_report.md` và manifest (`resolution_by_split`).
+
 ## 2. Cấu hình
 
 `training/data_pipeline/configs/example.toml`. Đường dẫn tương đối tính từ thư mục chứa file cấu hình. Ngưỡng `[gates]` để trống nghĩa là **chưa đặt**; cổng ghi BLOCKED cho đến khi nhóm đặt.
@@ -117,7 +137,8 @@ Những quyết định nhóm cần làm trước khi cổng PASS được:
 1. Quy định gold cho ca đồng thuận (kịch bản A hay B).
 2. Ngưỡng kappa cho category, impact, urgency.
 3. Ngưỡng tỷ lệ người viết trong tập đánh giá (`writer_share_max`).
-4. Mức calibration theo Category (hoặc xác nhận không có).
+4. Mức calibration theo Category. Nếu chưa định mức, cổng ghi WARN và không chặn. Khi calibration nhỏ, lượt ML dùng GroupKFold out-of-fold.
+4b. Chính sách gold (`gold_policy`): kịch bản A hoặc B. Nếu B, tỷ lệ kiểm mẫu (`agreement_audit_rate`).
 5. Duyệt 88 thẻ do agent soạn, hoặc thay bằng thẻ của nhóm.
 6. Văn bản biểu mẫu đồng ý.
 7. Đủ người viết và phiếu (mục 4).

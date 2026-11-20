@@ -9,7 +9,15 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 
 from supportflow_ai.domain.classification import Category, Impact, Urgency
 
@@ -96,7 +104,11 @@ DERIVED_SOURCES = frozenset({Source.SYNTHETIC, Source.PUBLIC_TRANSLATED})
 # Quyết định ngày 2026-11-20: gold chưa cho phép cho ca hai người gán trùng nhau
 # (resolution=agreement).
 # Chỉ đổi khi nhóm có quyết định bằng văn bản.
+# Kịch bản A (mặc định, quy định hiện tại): gold chỉ từ ca có phân xử.
 GOLD_ALLOWED_RESOLUTIONS = frozenset({Resolution.ADJUDICATED})
+# Kịch bản B (chưa bật): gold cho cả ca đồng thuận, nhưng chỉ khi lô đã được kiểm mẫu chấp nhận.
+# Chỉ dùng qua ngữ cảnh validation khi nhóm chọn `gold_policy = "agreement_audited"`.
+GOLD_RESOLUTIONS_AUDITED = frozenset({Resolution.ADJUDICATED, Resolution.AGREEMENT})
 WRITER_ID_PATTERN = r"^W-[A-Za-z0-9]{2,12}$"
 
 
@@ -168,6 +180,7 @@ class TicketRecord(_Strict):
     resolution: Resolution | None = None
     adjudication_reason: str | None = None
     guideline_versions: GuidelineVersions | None = None
+    audit_batch_id: str | None = Field(default=None, min_length=1)
     writer_id: str | None = Field(default=None, pattern=WRITER_ID_PATTERN)
     card_id: str | None = Field(default=None, min_length=1)
     annotator_writer_conflict: list[str] = Field(default_factory=list)
@@ -183,8 +196,10 @@ class TicketRecord(_Strict):
         return value
 
     @model_validator(mode="after")
-    def _check_label_invariants(self) -> TicketRecord:
-        problems = label_errors(self)
+    def _check_label_invariants(self, info: ValidationInfo) -> TicketRecord:
+        context = info.context or {}
+        allowed = context.get("gold_resolutions", GOLD_ALLOWED_RESOLUTIONS)
+        problems = label_errors(self, gold_resolutions=allowed)
         if problems:
             raise ValueError("; ".join(problems))
         return self
@@ -199,7 +214,9 @@ def disagreed_axes(record: TicketRecord) -> tuple[str, ...]:
     )
 
 
-def label_errors(record: TicketRecord) -> list[str]:
+def label_errors(
+    record: TicketRecord, gold_resolutions: frozenset[Resolution] = GOLD_ALLOWED_RESOLUTIONS
+) -> list[str]:
     """Các lỗi nhất quán làm bản ghi không hợp lệ (data_contract.md mục 7)."""
     errors: list[str] = []
     flags = set(record.flags)
@@ -257,8 +274,10 @@ def label_errors(record: TicketRecord) -> list[str]:
                     errors.append(f"nhãn cuối của trục {axis} khác nhãn hai người gán thống nhất")
 
     if record.label_status is LabelStatus.GOLD:
-        if record.resolution not in GOLD_ALLOWED_RESOLUTIONS:
+        if record.resolution not in gold_resolutions:
             errors.append("gold chưa được phép với resolution=agreement (chờ quyết định của nhóm)")
+        if record.resolution is Resolution.AGREEMENT and not record.audit_batch_id:
+            errors.append("gold ca agreement cần audit_batch_id (lô đã được kiểm mẫu chấp nhận)")
         if record.category_label is None:
             errors.append("gold cần category_label")
         if record.pii_review_status is not PiiReviewStatus.REVIEWED:

@@ -1,12 +1,14 @@
 from collections import Counter
 from pathlib import Path
 
-from training.data_pipeline import pipeline, sources
+from training.data_pipeline import pipeline, sources, split
 from training.data_pipeline.schema import CATEGORY_CODES
 from training.data_pipeline.store import read_csv
 
 PIPELINE_DIR = Path(__file__).resolve().parents[2] / "training/data_pipeline"
 CARDS = PIPELINE_DIR / "templates/scenario_cards.csv"
+CHALLENGE_PREFIXES = ("NG-", "NS-", "PI-")
+CHALLENGE_FOCUS = {"gần nhau": 10, "nhạy cảm": 10, "prompt injection": 10}
 CARD_COLUMNS = [
     "card_id",
     "category_expected",
@@ -30,22 +32,42 @@ ENUMS = {
 }
 
 
-def test_scenario_cards_have_expected_shape_and_coverage():
+def test_base_cards_are_eight_per_category_and_all_cards_are_well_formed():
     rows = read_csv(CARDS)
-    assert len(rows) == 88
+    assert len(rows) == 118
     assert all(set(row) == set(CARD_COLUMNS) for row in rows)
-    assert Counter(r["category_expected"] for r in rows) == {c: 8 for c in CATEGORY_CODES}
     assert len({r["card_id"] for r in rows}) == len(rows)
+    base = [r for r in rows if not r["card_id"].startswith(CHALLENGE_PREFIXES)]
+    assert len(base) == 88
+    assert Counter(r["category_expected"] for r in base) == {c: 8 for c in CATEGORY_CODES}
     for row in rows:
-        assert row["card_id"].startswith(row["category_expected"] + "-")
+        assert row["category_expected"] in CATEGORY_CODES
+        assert (
+            row["card_id"].startswith(row["category_expected"] + "-")
+            or row["card_id"][:3] in CHALLENGE_PREFIXES
+        )
         assert row["split_group_id"] == row["card_id"]
         for column, allowed in ENUMS.items():
             assert row[column] in allowed, (row["card_id"], column)
 
 
+def test_challenge_cards_cover_the_three_new_groups_with_ten_each():
+    rows = read_csv(CARDS)
+    challenge = [r for r in rows if r["card_id"].startswith(CHALLENGE_PREFIXES)]
+    assert Counter(r["variation_focus"] for r in challenge) == CHALLENGE_FOCUS
+    for focus in CHALLENGE_FOCUS:
+        assert focus in split.FOCUS_TO_CHALLENGE
+
+
 def test_security_cards_are_always_sensitive():
     rows = read_csv(CARDS)
     assert all(r["sensitive_security"] == "true" for r in rows if r["category_expected"] == "SEC")
+
+
+def test_prompt_injection_cards_are_labelled_by_the_real_incident():
+    rows = read_csv(CARDS)
+    injection = [r for r in rows if r["variation_focus"] == "prompt injection"]
+    assert all("sự cố thật" in r["scenario"] for r in injection)
 
 
 def test_writer_template_header_matches_importer_columns():
@@ -62,3 +84,7 @@ def test_example_config_loads_with_relative_paths():
     assert config.work_dir.name == "data"
     assert config.scenario_cards == (PIPELINE_DIR / "templates/scenario_cards.csv").resolve()
     assert config.dedup_threshold == 0.95
+    assert config.gate.gold_policy is None  # chưa chọn kịch bản: nhóm quyết định
+    assert config.gate.agreement_audit_rate is None
+    assert config.gate.writer_share_max is None
+    assert all(value is None for value in config.gate.kappa_min.values())

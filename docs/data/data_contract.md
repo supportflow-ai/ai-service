@@ -51,6 +51,7 @@ Hợp đồng này là dữ liệu nội bộ của AI Service. Không thay đ�
 | `resolution` | enum | null | **Thêm mới (2026-11-20).** `agreement`: hai người gán giống nhau trên mọi trục. `adjudicated`: có bất đồng ở ít nhất một trục và người phân xử đã chốt. Draft không có |
 | `adjudication_reason` | chuỗi | null | lý do phân xử, tách khỏi `resolution`. Bắt buộc khi `resolution = adjudicated`. Không được có khi `agreement` |
 | `guideline_versions` | đối tượng `category`, `impact`, `urgency` | null | phiên bản theo trục. Gold bắt buộc có. Tiền tố: `CAT-` cho category, `SEV-` cho impact và urgency. `category` phải khớp `guideline_version` |
+| `audit_batch_id` | chuỗi | null | **Thêm mới (kịch bản B).** Mã lô đã được người làm chính kiểm mẫu chấp nhận. Gold ca `agreement` bắt buộc có |
 | `writer_id` | chuỗi | null | **Thêm mới.** Bí danh người viết (`W-...`). Chỉ có với phiếu người viết |
 | `card_id` | chuỗi | null | **Thêm mới.** Thẻ kịch bản của phiếu người viết. Dùng để tra Category dự kiến và nhóm challenge |
 | `annotator_writer_conflict` | danh sách chuỗi | rỗng | **Thêm mới.** Các người gán trùng `writer_id` của cùng phiếu. Phải là tập con của `annotator_ids`. Các ca này bị loại khỏi kappa |
@@ -126,7 +127,20 @@ Kiểm cấp bộ dữ liệu nằm ở `quality.py` (mục 10).
 
 Quy định hiện tại: **gold chỉ được gán cho ca có bất đồng đã phân xử** (`resolution = adjudicated`). Ca hai người gán giống nhau (`agreement`) không được là gold. Đây là chỉ đạo ngày 2026-11-20, chờ nhóm quyết định.
 
-Hệ quả cần biết trước khi nhóm quyết định: nếu chỉ lấy gold từ ca bất đồng, mẫu gold lệch về các ca khó, và số phiếu cần viết tăng lớn (xem `data_pipeline_runbook.md` mục 4). Thay đổi quy định phải làm bằng văn bản quyết định và sửa `GOLD_ALLOWED_RESOLUTIONS` trong `schema.py`. Không tự sửa.
+Hệ quả cần biết trước khi nhóm quyết định: nếu chỉ lấy gold từ ca bất đồng, mẫu gold lệch về các ca khó, và số phiếu cần viết tăng lớn (xem `data_pipeline_runbook.md` mục 4).
+
+**Chính sách được chọn trong cấu hình** (`[gates] gold_policy`). Chưa đặt thì cổng ghi BLOCKED và không tạo gold:
+- `adjudicated_only` (kịch bản A): gold chỉ từ ca `adjudicated`.
+- `agreement_audited` (kịch bản B, chưa bật): gold cũng gồm ca `agreement`, nhưng chỉ khi lô kiểm mẫu được chấp nhận. Mỗi ca gold `agreement` mang `audit_batch_id` của lô đó.
+
+Schema mặc định là kịch bản A. Pipeline truyền chính sách qua ngữ cảnh validation (`context={"gold_resolutions": ...}`), không đổi hằng số. Quy định gold cho ca đồng thuận chỉ đổi khi nhóm xác nhận bằng cấu hình.
+
+**Quy trình kịch bản B** (`agreement_audit_rate` do nhóm đặt, trong (0, 1]):
+1. `audit-agreement` lấy mẫu ngẫu nhiên có tái lập theo seed trong các ca đồng thuận đủ điều kiện, và ghi trạng thái lô (`audit_state.json`, `audit_queue.csv`).
+2. Người làm chính điền `confirm` hoặc `overturn` cho từng ca mẫu. Người rà soát không được là người gán hay người viết của ca đó.
+3. `promote-gold` chấp nhận lô khi mọi ca mẫu có `confirm`, không có `overturn`, và tập ứng viên không đổi từ lúc lấy mẫu. Khi đó các ca đồng thuận đủ điều kiện thành gold kèm `audit_batch_id`.
+
+Rà soát PII (`pii-queue`, `labels/pii_review.csv`) là điều kiện chung của mọi gold.
 
 ## 8. Giá trị cũ và ánh xạ
 
@@ -188,7 +202,12 @@ Runner đọc JSONL với các trường `id`, `title`, `description`, `category
 - Mẫu chưa gán nhãn (draft không có Category) không vào train và được ghi là `unlabelled`.
 - Mục tiêu số lượng (`TARGETS`, ESTIMATE của nhóm): train ≥50, validation ≥15 (tối đa 20), test ≥30 mỗi Category; challenge ≥10 mỗi nhóm lỗi. Thiếu hụt được ghi theo tập và Category.
 - Mức tối thiểu train chỉ đếm mẫu do người viết hoặc nguồn thật tạo ra. Biến thể tổng hợp không được dùng để bù số lượng (chỉ đạo của nhóm).
-- Calibration không có mục tiêu. Nhóm chưa định mức nên gate ghi BLOCKED. Không tự tạo dữ liệu.
+- Calibration không có mục tiêu mặc định. Nhóm chưa định mức thì cổng ghi **WARN** (không chặn). Không tự tạo dữ liệu. Khi tập calibration nhỏ, lượt ML dùng **GroupKFold out-of-fold** để đánh giá (không tách thêm dữ liệu).
+
+### 10.2 Trạng thái cổng và tỷ lệ resolution
+
+- Mỗi kiểm tra có trạng thái PASS, WARN, FAIL hoặc BLOCKED. WARN không chặn cổng và không ngăn đóng băng.
+- Tỷ lệ `agreement` và `adjudicated` theo từng tập được ghi trong báo cáo (`by_split_resolution`) và trong manifest (`resolution_by_split`).
 
 ## 11. Kiểm thử đã chạy
 
@@ -197,8 +216,8 @@ Trên Python 3.12.16, máy cục bộ, ngày 2026-11-20 (lần chạy cuối):
 | Lệnh | Kết quả |
 | --- | --- |
 | `python -m ruff check .` | All checks passed! |
-| `python -m pytest -o addopts="" -q tests/data` | 175 passed |
-| `python -m pytest -o addopts="" -q` (toàn repo) | 347 passed |
+| `python -m pytest -o addopts="" -q tests/data` | 199 passed |
+| `python -m pytest -o addopts="" -q` (toàn repo) | 371 passed |
 | `python scripts/validate_ai_contract.py` | Hợp đồng v1 và checksum khớp |
 
 Chưa chạy CI trên GitHub.
