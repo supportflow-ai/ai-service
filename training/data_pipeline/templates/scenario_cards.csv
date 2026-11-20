@@ -1,0 +1,89 @@
+card_id,category_expected,scenario,affected_scope,service_blocked,workaround,deadline,sensitive_security,infra_domain,variation_focus,split_group_id
+ACC-01,ACC,Nhân viên nhập sai mật khẩu nhiều lần nên tài khoản Windows bị khóa và cần mở lại trước giờ họp,individual,yes,no,today,false,endpoint,có dấu,ACC-01
+ACC-02,ACC,Không đăng nhập được phần mềm kế toán sau khi đặt lại mật khẩu hệ thống nội bộ,individual,yes,no,none,false,application,có dấu,ACC-02
+ACC-03,ACC,Tài khoản hết hạn mật khẩu sau 90 ngày nên máy vẫn mở được nhưng không vào được ứng dụng nội bộ,individual,yes,no,none,false,application,không dấu,ACC-03
+ACC-04,ACC,Đăng nhập báo sai tài khoản dù vừa đổi mật khẩu hôm qua và nghi do đồng bộ chưa xong,individual,yes,yes,none,false,endpoint,câu cụt,ACC-04
+ACC-05,ACC,Tài khoản bị lock sau khi đổi password và cần unlock để làm việc tiếp,individual,yes,no,none,false,endpoint,thuật ngữ tiếng Anh,ACC-05
+ACC-06,ACC,Tài khoản dùng chung của phòng bị khóa nên cả nhóm năm người không đăng nhập được máy dùng chung,group,yes,no,soon,false,endpoint,có dấu,ACC-06
+ACC-07,ACC,Đăng nhập cổng nhân sự báo lỗi xác thực hai lớp và không nhận được mã OTP trên điện thoại,individual,yes,no,today,false,application,lỗi chính tả,ACC-07
+ACC-08,ACC,Người dùng gõ sai tên đăng nhập có khoảng trắng cuối nên không vào được hệ thống dù đã thử nhiều lần,individual,yes,yes,none,false,application,mơ hồ,ACC-08
+NET-01,NET,Wi-Fi tầng ba mất kết nối từ sáng và nhiều người trong phòng không vào được internet,group,yes,no,today,false,network,có dấu,NET-01
+NET-02,NET,Dây mạng cắm vào cổng LAN của bàn làm việc nhưng máy báo không có kết nối mạng,individual,yes,yes,none,false,endpoint,viết tắt,NET-02
+NET-03,NET,Mạng chậm bất thường khi tải tệp lớn tại chi nhánh nhưng kết nối vẫn có,group,no,yes,none,false,network,không dấu,NET-03
+NET-04,NET,Máy không lấy được địa chỉ IP từ DHCP sau khi cắm lại dây mạng,individual,yes,no,none,false,network,thuật ngữ tiếng Anh,NET-04
+NET-05,NET,Toàn tầng hai không truy cập được mạng nội bộ và nghi do switch lỗi nên máy in cũng không kết nối,group,yes,no,today,false,network,nhiều ý định,NET-05
+NET-06,NET,Wi-Fi khách không đăng nhập được và nhân viên cần kết nối để họp với đối tác chiều nay,individual,yes,no,today,false,network,có dấu,NET-06
+NET-07,NET,Không ping được tệp nội bộ từ máy làm việc và nghi do định tuyến giữa hai dải mạng,group,yes,no,none,false,network,câu cụt,NET-07
+NET-08,NET,Kết nối mạng chập chờn trong giờ họp và rớt vài phút một lần nhưng chưa chặn hẳn công việc,individual,no,yes,none,false,network,mơ hồ,NET-08
+VPN-01,VPN,Từ nhà không kết nối được VPN công ty và client báo timeout sau khi nhập tài khoản,individual,yes,no,today,false,network,không dấu,VPN-01
+VPN-02,VPN,Client VPN trên laptop bị lỗi sau khi cập nhật Windows và không mở được đường hầm,individual,yes,no,none,false,endpoint,thuật ngữ tiếng Anh,VPN-02
+VPN-03,VPN,Nhân viên kinh doanh đi công tác không truy cập được tệp nội bộ qua remote access,individual,yes,no,soon,false,network,có dấu,VPN-03
+VPN-04,VPN,VPN đang kết nối nhưng tốc độ quá chậm nên không mở được ứng dụng nội bộ,individual,no,yes,none,false,network,viết tắt,VPN-04
+VPN-05,VPN,Cả phòng kế toán không kết nối được VPN từ sáng nay và hạn nộp báo cáo là hôm nay,department,yes,no,today,false,network,có dấu,VPN-05
+VPN-06,VPN,VPN ngắt liên tục mỗi mười phút khi đang làm việc và phải kết nối lại nhiều lần,individual,no,yes,none,false,network,lỗi chính tả,VPN-06
+VPN-07,VPN,Mật khẩu VPN đúng nhưng báo lỗi xác thực từ thiết bị mới và không rõ do chứng chỉ hay chính sách,individual,yes,no,none,false,endpoint,mơ hồ,VPN-07
+VPN-08,VPN,Không vào được cổng VPN dù mạng nhà ổn và nghi tường lửa cục bộ chặn cổng,individual,yes,no,none,false,endpoint,code-switching,VPN-08
+MAIL-01,MAIL,Outlook không gửi được thư và thư bị kẹt trong hộp thư đi,individual,yes,yes,none,false,application,có dấu,MAIL-01
+MAIL-02,MAIL,Không nhận được email từ khách hàng từ sáng và người gửi nói đã gửi rồi,individual,yes,no,today,false,application,không dấu,MAIL-02
+MAIL-03,MAIL,Hộp thư đầy nên không gửi được thư mới và cần dọn dẹp hoặc tăng dung lượng,individual,yes,no,soon,false,application,viết tắt,MAIL-03
+MAIL-04,MAIL,Thư nhóm của phòng bị chuyển vào thư rác toàn bộ và nhiều người không thấy thông báo,group,no,yes,none,false,application,nhiều ý định,MAIL-04
+MAIL-05,MAIL,Lịch Outlook trên điện thoại không đồng bộ nên lịch họp không hiện,individual,no,yes,none,false,application,thuật ngữ tiếng Anh,MAIL-05
+MAIL-06,MAIL,Chữ ký email tự động ghi sai tên công ty và cần sửa cho cả phòng,group,no,yes,none,false,application,lỗi chính tả,MAIL-06
+MAIL-07,MAIL,Hộp thư không nhận được thư mới và đăng nhập báo sai nhưng nội dung chính là thư không đến,individual,yes,no,none,false,endpoint,mơ hồ,MAIL-07
+MAIL-08,MAIL,Email công ty gửi đến địa chỉ sai do cấu hình tên miền và người nhận báo không đúng,group,no,yes,none,false,application,câu cụt,MAIL-08
+SW-01,SW,Phần mềm kế toán báo lỗi khi xuất báo cáo và không hoàn thành được bảng tổng hợp,individual,yes,no,soon,false,application,có dấu,SW-01
+SW-02,SW,Cần cài phần mềm chỉnh sửa ảnh cho máy mới nhưng chưa có quyền quản trị trên máy,individual,no,yes,none,false,endpoint,không dấu,SW-02
+SW-03,SW,Ứng dụng quản lý dự án bị treo khi mở tệp đính kèm và phải khởi động lại mỗi lần,individual,no,yes,none,false,application,viết tắt,SW-03
+SW-04,SW,Bản cập nhật Office gây lỗi làm các ứng dụng Excel đóng đột ngột,individual,no,yes,none,false,endpoint,thuật ngữ tiếng Anh,SW-04
+SW-05,SW,Phần mềm diệt virus chặn tệp của phòng nên cả nhóm không mở được tệp dự án,group,yes,no,today,false,endpoint,nhiều ý định,SW-05
+SW-06,SW,Trình duyệt nội bộ không hiển thị trang quản lý và cài lại không giải quyết được,individual,no,yes,none,false,application,câu cụt,SW-06
+SW-07,SW,Ứng dụng chấm công không hiện dữ liệu của hôm nay và nghi do cấu hình trên máy làm việc,individual,no,yes,none,false,application,mơ hồ,SW-07
+SW-08,SW,Cần gỡ phần mềm cũ hết bản quyền và cài bản mới cho máy kế toán,individual,no,yes,none,false,endpoint,lỗi chính tả,SW-08
+HW-01,HW,Laptop tự tắt nguồn khi cắm sạc và nghi pin hỏng nên đang dùng máy khác tạm,individual,yes,yes,none,false,endpoint,có dấu,HW-01
+HW-02,HW,Bàn phím không nhận một số phím dù đã thử đổi cổng USB,individual,no,yes,none,false,endpoint,viết tắt,HW-02
+HW-03,HW,Ổ SSD không nhận khi khởi động và máy báo không tìm thấy ổ đĩa,individual,yes,no,today,false,endpoint,thuật ngữ tiếng Anh,HW-03
+HW-04,HW,Màn hình máy bàn nhấp nháy và có vạch ngang nghi do cáp hoặc chính màn hình,individual,no,yes,none,false,endpoint,không dấu,HW-04
+HW-05,HW,Quạt tản nhiệt kêu to và máy nóng bất thường khi chạy ứng dụng nặng,individual,no,yes,none,false,endpoint,câu cụt,HW-05
+HW-06,HW,Chuột không hoạt động nhưng bàn phím vẫn làm việc được và chưa rõ máy có lỗi không,individual,no,yes,none,false,endpoint,mơ hồ,HW-06
+HW-07,HW,Máy tính để bàn không lên nguồn sau khi bị va chạm và cần kiểm tra nguồn hoặc bo mạch,individual,yes,no,today,false,endpoint,lỗi chính tả,HW-07
+HW-08,HW,Pin laptop bị phồng và cần kiểm tra an toàn rồi thay thế,individual,no,yes,soon,false,endpoint,có dấu,HW-08
+PRINT-01,PRINT,Máy in tầng hai báo kẹt giấy đã kiểm tra nhưng cả nhóm không in được báo cáo,group,yes,no,today,false,endpoint,có dấu,PRINT-01
+PRINT-02,PRINT,Driver máy in mới không nhận và máy tính báo thiết bị không xác định,individual,yes,no,none,false,endpoint,thuật ngữ tiếng Anh,PRINT-02
+PRINT-03,PRINT,Lệnh in bị kẹt trong hàng đợi nên các tài liệu khác cũng không in được,individual,yes,no,none,false,endpoint,viết tắt,PRINT-03
+PRINT-04,PRINT,Máy in in ra trang trắng dù đã thay mực và nghi do đầu in,individual,no,yes,none,false,endpoint,câu cụt,PRINT-04
+PRINT-05,PRINT,Không tìm thấy máy in mạng khi thêm máy in trên laptop mới,individual,no,yes,none,false,endpoint,không dấu,PRINT-05
+PRINT-06,PRINT,Bản scan từ máy in bị mờ và lệch nhưng chưa rõ do máy hay do cài đặt,individual,no,yes,none,false,endpoint,mơ hồ,PRINT-06
+PRINT-07,PRINT,In hai mặt tự động không hoạt động trên máy in phòng hành chính và đã thử in một mặt,group,no,yes,none,false,endpoint,viết tắt,PRINT-07
+PRINT-08,PRINT,Hàng đợi in bị tràn nên các lệnh in bị hủy và cần xóa rồi in lại,individual,no,yes,none,false,endpoint,lỗi chính tả,PRINT-08
+ACCESS-01,ACCESS,Nhân viên mới cần quyền đọc thư mục dự án của phòng và quản lý đã duyệt,individual,no,no,soon,false,none,có dấu,ACCESS-01
+ACCESS-02,ACCESS,Không mở được thư mục chung của phòng dù đã ở trong nhóm và hệ thống báo access denied,individual,yes,no,today,false,application,thuật ngữ tiếng Anh,ACCESS-02
+ACCESS-03,ACCESS,Cần thu hồi quyền truy cập thư mục tài chính của người đã chuyển sang phòng khác,individual,no,no,soon,false,none,có dấu,ACCESS-03
+ACCESS-04,ACCESS,Cần cấp quyền ghi vào ổ chia sẻ cho cộng tác viên trong dự án ba tháng,individual,no,no,none,false,none,viết tắt,ACCESS-04
+ACCESS-05,ACCESS,Người dùng thấy dữ liệu của phòng khác trong thư mục chung và nghi cấu hình quyền sai,group,no,no,soon,false,application,mơ hồ,ACCESS-05
+ACCESS-06,ACCESS,Quyền vào hệ thống kế toán bị thiếu sau khi đổi vị trí công việc và không làm được việc hôm nay,individual,yes,no,today,false,application,câu cụt,ACCESS-06
+ACCESS-07,ACCESS,Cần cấp quyền quản trị tạm thời cho người bảo trì bên ngoài trong hai ngày,individual,no,no,soon,false,application,code-switching,ACCESS-07
+ACCESS-08,ACCESS,Thu hồi quyền truy cập của nhân viên nghỉ việc hôm nay trên các hệ thống liên quan,individual,no,no,today,false,application,có dấu,ACCESS-08
+EQUIP-01,EQUIP,Nhân viên mới cần cấp một laptop và màn hình phụ trước thứ Hai,individual,no,no,soon,false,none,có dấu,EQUIP-01
+EQUIP-02,EQUIP,Thay chuột và bàn phím cũ đã hỏng cho bàn làm việc và không liên quan đến lỗi máy,individual,no,no,none,false,none,viết tắt,EQUIP-02
+EQUIP-03,EQUIP,Thu hồi thiết bị của nhân viên nghỉ việc gồm laptop và thẻ từ,individual,no,no,soon,false,none,không dấu,EQUIP-03
+EQUIP-04,EQUIP,Cần thêm một điện thoại công việc cho trưởng nhóm mới bổ nhiệm,individual,no,no,none,false,none,nhiều ý định,EQUIP-04
+EQUIP-05,EQUIP,Đề nghị cấp thêm máy tính cho phòng thực tập sinh gồm sáu người,group,no,no,soon,false,none,lỗi chính tả,EQUIP-05
+EQUIP-06,EQUIP,Thay laptop cũ bằng máy mới cho nhân viên kế toán và cần chuyển dữ liệu sang,individual,no,no,none,false,none,code-switching,EQUIP-06
+EQUIP-07,EQUIP,Cần mượn tai nghe và webcam cho buổi họp trực tuyến của phòng,individual,no,yes,none,false,none,câu cụt,EQUIP-07
+EQUIP-08,EQUIP,Yêu cầu cấp thẻ USB cho nhân viên dự án nhưng chưa rõ mục đích sử dụng,individual,no,no,none,false,none,mơ hồ,EQUIP-08
+SEC-01,SEC,Nhận email yêu cầu nhập lại mật khẩu trên trang lạ và đã nhập một phần thông tin,individual,unknown,unknown,today,true,endpoint,có dấu,SEC-01
+SEC-02,SEC,Máy bị nghi nhiễm mã độc sau khi mở tệp đính kèm và cửa sổ lạ tự hiện lên,individual,yes,no,today,true,endpoint,không dấu,SEC-02
+SEC-03,SEC,Nghi tài khoản bị người lạ đăng nhập từ địa chỉ nước ngoài và lịch sử hoạt động có điểm bất thường,individual,yes,no,today,true,application,mơ hồ,SEC-03
+SEC-04,SEC,Ổ đĩa chia sẻ bị mã hóa và tệp đổi đuôi kèm thông báo đòi tiền ransomware,group,yes,no,today,true,endpoint,thuật ngữ tiếng Anh,SEC-04
+SEC-05,SEC,Đã đọc mật khẩu cho người gọi tự xưng là bộ phận hỗ trợ qua điện thoại và nghi lừa đảo,individual,unknown,unknown,soon,true,endpoint,câu cụt,SEC-05
+SEC-06,SEC,Nghi lộ dữ liệu khách hàng do gửi nhầm tệp ra ngoài công ty,group,no,unknown,soon,true,application,mơ hồ,SEC-06
+SEC-07,SEC,Phát hiện phần mềm lạ cài thêm trên máy kế toán và có tiến trình không rõ nguồn gốc,individual,no,unknown,soon,true,endpoint,thuật ngữ tiếng Anh,SEC-07
+SEC-08,SEC,Người dùng bấm vào liên kết trong email giả mạo ngân hàng nội bộ và đã nhập thông tin đăng nhập,individual,yes,no,today,true,endpoint,lỗi chính tả,SEC-08
+OTHER-01,OTHER,Server ứng dụng nội bộ bị sập và nhiều người không truy cập được hệ thống nhưng chưa rõ nguyên nhân,organization,yes,no,today,false,server,có dấu,OTHER-01
+OTHER-02,OTHER,Máy chủ tệp của phòng báo đầy ổ đĩa nên các tệp mới không ghi được,group,yes,no,soon,false,server,viết tắt,OTHER-02
+OTHER-03,OTHER,Máy chủ cơ sở dữ liệu chạy chậm bất thường giờ cao điểm và hệ thống phản hồi lâu,group,no,yes,none,false,server,thuật ngữ tiếng Anh,OTHER-03
+OTHER-04,OTHER,Nội dung chỉ ghi máy chủ chết và không nói rõ máy chủ nào,unknown,unknown,unknown,unknown,false,server,thiếu ngữ cảnh,OTHER-04
+OTHER-05,OTHER,Hỏi về quy định sử dụng máy in cá nhân trong văn phòng là yêu cầu không thuộc nhóm nào,individual,no,yes,none,false,none,ngoài taxonomy,OTHER-05
+OTHER-06,OTHER,Phiếu chỉ ghi máy em lỗi và không có triệu chứng hay thông tin về máy,individual,unknown,unknown,unknown,false,none,thiếu ngữ cảnh,OTHER-06
+OTHER-07,OTHER,Phiếu chỉ có chữ gấp và không mô tả vấn đề,unknown,unknown,unknown,soon,false,none,thiếu ngữ cảnh,OTHER-07
+OTHER-08,OTHER,Máy chủ email nội bộ không phản hồi và người dùng không biết có gửi được thư không,organization,yes,unknown,today,false,server,biên ranh giới ADR-AI-11,OTHER-08

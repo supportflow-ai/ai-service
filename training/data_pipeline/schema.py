@@ -27,6 +27,13 @@ class LabelStatus(StrEnum):
     GOLD = "gold"
 
 
+class Resolution(StrEnum):
+    """Cách hai nhãn độc lập được chốt. `agreement`: hai người gán giống nhau trên mọi trục."""
+
+    AGREEMENT = "agreement"
+    ADJUDICATED = "adjudicated"
+
+
 class Split(StrEnum):
     TRAIN = "train"
     VALIDATION = "validation"
@@ -86,6 +93,11 @@ AXES: tuple[str, ...] = ("category", "impact", "urgency")
 CATEGORY_CODES: tuple[str, ...] = tuple(item.value for item in Category)
 EVALUATION_SPLITS = frozenset({Split.VALIDATION, Split.CALIBRATION, Split.TEST, Split.CHALLENGE})
 DERIVED_SOURCES = frozenset({Source.SYNTHETIC, Source.PUBLIC_TRANSLATED})
+# Quyết định ngày 2026-11-20: gold chưa cho phép cho ca hai người gán trùng nhau
+# (resolution=agreement).
+# Chỉ đổi khi nhóm có quyết định bằng văn bản.
+GOLD_ALLOWED_RESOLUTIONS = frozenset({Resolution.ADJUDICATED})
+WRITER_ID_PATTERN = r"^W-[A-Za-z0-9]{2,12}$"
 
 
 class _Strict(BaseModel):
@@ -153,8 +165,12 @@ class TicketRecord(_Strict):
     flags: list[RecordFlag] = Field(default_factory=list)
     label_a: AxisLabels | None = None
     label_b: AxisLabels | None = None
+    resolution: Resolution | None = None
     adjudication_reason: str | None = None
     guideline_versions: GuidelineVersions | None = None
+    writer_id: str | None = Field(default=None, pattern=WRITER_ID_PATTERN)
+    card_id: str | None = Field(default=None, min_length=1)
+    annotator_writer_conflict: list[str] = Field(default_factory=list)
     pii_review_status: PiiReviewStatus = PiiReviewStatus.PENDING
     preprocessing_version: str | None = None
     bilingual_link_id: str | None = None
@@ -184,7 +200,7 @@ def disagreed_axes(record: TicketRecord) -> tuple[str, ...]:
 
 
 def label_errors(record: TicketRecord) -> list[str]:
-    """Các lỗi nhất quán làm bản ghi không hợp lệ (data_contract.md mục 6)."""
+    """Các lỗi nhất quán làm bản ghi không hợp lệ (data_contract.md mục 7)."""
     errors: list[str] = []
     flags = set(record.flags)
 
@@ -205,14 +221,30 @@ def label_errors(record: TicketRecord) -> list[str]:
     ):
         errors.append("guideline_versions.category phải khớp guideline_version")
 
-    if record.label_status is not LabelStatus.DRAFT:
+    if not set(record.annotator_writer_conflict) <= set(record.annotator_ids):
+        errors.append("annotator_writer_conflict phải là tập con của annotator_ids")
+
+    if record.label_status is LabelStatus.DRAFT:
+        if record.resolution is not None:
+            errors.append("draft không được có resolution")
+    else:
+        if record.resolution is None:
+            errors.append("adjudicated/gold cần resolution (agreement hoặc adjudicated)")
         if record.label_a is None or record.label_b is None:
             errors.append("adjudicated/gold cần label_a và label_b")
         if len(set(record.annotator_ids)) < 2:
             errors.append("adjudicated/gold cần ít nhất 2 annotator_ids khác nhau")
         disagreed = disagreed_axes(record)
-        if disagreed and not record.adjudication_reason:
-            errors.append(f"bất đồng ở trục {', '.join(disagreed)} cần adjudication_reason")
+        if record.resolution is Resolution.AGREEMENT:
+            if disagreed:
+                errors.append(f"resolution=agreement nhưng bất đồng ở trục {', '.join(disagreed)}")
+            if record.adjudication_reason:
+                errors.append("resolution=agreement không được có adjudication_reason")
+        if record.resolution is Resolution.ADJUDICATED:
+            if not disagreed:
+                errors.append("resolution=adjudicated cần có bất đồng ở ít nhất một trục")
+            elif not record.adjudication_reason:
+                errors.append(f"bất đồng ở trục {', '.join(disagreed)} cần adjudication_reason")
         if record.label_a is not None and record.label_b is not None:
             final = {
                 "category": record.category_label,
@@ -225,6 +257,8 @@ def label_errors(record: TicketRecord) -> list[str]:
                     errors.append(f"nhãn cuối của trục {axis} khác nhãn hai người gán thống nhất")
 
     if record.label_status is LabelStatus.GOLD:
+        if record.resolution not in GOLD_ALLOWED_RESOLUTIONS:
+            errors.append("gold chưa được phép với resolution=agreement (chờ quyết định của nhóm)")
         if record.category_label is None:
             errors.append("gold cần category_label")
         if record.pii_review_status is not PiiReviewStatus.REVIEWED:
@@ -238,7 +272,7 @@ def label_errors(record: TicketRecord) -> list[str]:
 
 
 def review_warnings(record: TicketRecord) -> tuple[str, ...]:
-    """Cảnh báo cần rà soát thủ công; không làm bản ghi bị loại (data_contract.md mục 6)."""
+    """Cảnh báo cần rà soát thủ công; không làm bản ghi bị loại (data_contract.md mục 7)."""
     warnings: list[str] = []
     if record.signals is not None:
         if record.signals.sensitive_security and record.category_label not in (

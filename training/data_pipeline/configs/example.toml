@@ -1,0 +1,24 @@
+# Cấu hình mẫu cho `python -m training.data_pipeline ...`.
+# Đường dẫn tương đối được tính từ thư mục chứa file này.
+# Thư mục data/ nằm ở gốc ai-service và bị .gitignore chặn.
+# Các ngưỡng [gates] để trống nghĩa là CHƯA ĐẶT. Quality gate sẽ ghi BLOCKED cho đến khi nhóm đặt.
+
+[paths]
+work_dir = "../../../data"
+translations_checked = "../../../data/annotations/translations_checked.csv"
+writer_submissions = "../../../data/annotations/writer_submissions.csv"
+scenario_cards = "../templates/scenario_cards.csv"
+
+[params]
+dedup_threshold = 0.95          # tham khảo prompt mục 7.4
+synthetic_seed = 20261120       # tái lập biến thể
+synthetic_kinds = ["no_diacritics", "abbreviation", "typo", "english_term"]
+split_seed = 20261120           # tái lập phân chia tập theo nhóm
+
+[gates]
+# Ngưỡng do nhóm đặt TRƯỚC khi gán chính thức. Không điền sẵn.
+# writer_share_max = 0.2
+# kappa_min_category = 0.0
+# kappa_min_impact = 0.0
+# kappa_min_urgency = 0.0
+# calibration_quota_per_category = 0   # nhóm chưa định mức calibration

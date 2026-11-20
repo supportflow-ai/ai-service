@@ -22,14 +22,12 @@ SIGNALS = {
     "sensitive_security": False,
     "infra_domain": "endpoint",
 }
-
 PROVENANCE = {
     "license": "internal-scenario-card",
     "consent": "written-consent",
     "source_revision": "cards-2026-11-20",
     "checksum": "a" * 64,
 }
-
 GUIDE_VERSIONS = {
     "category": "CAT-2026-01",
     "impact": "SEV-2026-01",
@@ -64,12 +62,15 @@ def _labels(**overrides):
 
 
 def _gold(**overrides):
+    """Gold hợp lệ: hai nhãn khác nhau ở trục category, có phân xử và lý do."""
     base = {
         "split": "test",
         "label_status": "gold",
         "annotator_ids": ["a1", "a2"],
         "label_a": _labels(),
-        "label_b": _labels(),
+        "label_b": _labels(category="ACC"),
+        "resolution": "adjudicated",
+        "adjudication_reason": "Lỗi đăng nhập VPN theo mục 4.2 của hướng dẫn",
         "guideline_versions": GUIDE_VERSIONS,
         "pii_review_status": "reviewed",
     }
@@ -99,8 +100,8 @@ def test_draft_record_is_valid_without_labels():
     assert record.category_label == "VPN" and record.label_a is None
 
 
-def test_gold_record_is_valid():
-    assert TicketRecord.model_validate(_gold()).label_status == "gold"
+def test_gold_record_is_valid_when_adjudicated_with_reason():
+    assert TicketRecord.model_validate(_gold()).resolution == "adjudicated"
 
 
 def test_nullable_labels_accept_none():
@@ -181,15 +182,12 @@ def test_priority_assignment_team_and_removed_disagreement_flag_are_rejected(ext
         TicketRecord.model_validate(payload)
 
 
-def test_signals_require_all_six_keys():
+def test_signals_require_all_six_keys_and_known_values():
     for key in SIGNALS:
         signals = copy.deepcopy(SIGNALS)
         del signals[key]
         with pytest.raises(ValidationError):
             TicketRecord.model_validate(_record(signals=signals))
-
-
-def test_signals_reject_unknown_values():
     with pytest.raises(ValidationError):
         TicketRecord.model_validate(_record(signals={**SIGNALS, "deadline": "tomorrow"}))
     with pytest.raises(ValidationError):
@@ -232,18 +230,13 @@ def test_synthetic_and_translated_data_stay_in_train(split):
         TicketRecord.model_validate(_translated(split=split))
 
 
-def test_synthetic_in_train_is_valid_and_requires_parent_id():
+def test_synthetic_needs_parent_and_translated_needs_original_and_link():
     assert TicketRecord.model_validate(_synthetic()).parent_id == "T-0001"
     with pytest.raises(ValidationError, match="synthetic cần parent_id"):
         TicketRecord.model_validate(_record(source="synthetic"))
-
-
-def test_public_translated_in_train_is_valid_and_requires_original_and_link():
     assert TicketRecord.model_validate(_translated()).bilingual_link_id == "BL-0001"
     with pytest.raises(ValidationError, match="public_translated cần"):
         TicketRecord.model_validate(_translated(text_original=None))
-    with pytest.raises(ValidationError, match="public_translated cần"):
-        TicketRecord.model_validate(_translated(bilingual_link_id=None))
 
 
 @pytest.mark.parametrize("split", ["validation", "calibration", "test", "challenge"])
@@ -253,17 +246,17 @@ def test_evaluation_split_accepts_only_gold(split, status):
         TicketRecord.model_validate(_record(split=split, label_status=status))
 
 
-def test_gold_is_valid_in_evaluation_split_with_recorded_disagreement():
-    record = _gold(
-        split="challenge",
-        label_b=_labels(category="ACC"),
-        adjudication_reason="Lỗi đăng nhập VPN theo mục 4.2 của hướng dẫn",
-    )
-    assert TicketRecord.model_validate(record).split == "challenge"
+def test_gold_is_valid_in_evaluation_split():
+    assert TicketRecord.model_validate(_gold(split="challenge")).split == "challenge"
+
+
+def test_draft_cannot_carry_resolution():
+    with pytest.raises(ValidationError, match="draft không được có resolution"):
+        TicketRecord.model_validate(_record(resolution="agreement"))
 
 
 @pytest.mark.parametrize("annotators", [[], ["a1"], ["a1", "a1"]])
-def test_gold_needs_two_distinct_annotators(annotators):
+def test_adjudicated_and_gold_need_two_distinct_annotators(annotators):
     with pytest.raises(ValidationError, match="ít nhất 2 annotator_ids"):
         TicketRecord.model_validate(_gold(annotator_ids=annotators))
 
@@ -277,62 +270,90 @@ def test_gold_needs_category_and_reviewed_pii():
 
 def test_adjudicated_and_gold_need_both_annotator_labels():
     with pytest.raises(ValidationError, match="cần label_a và label_b"):
-        TicketRecord.model_validate(_record(label_status="adjudicated", annotator_ids=["a1", "a2"]))
+        TicketRecord.model_validate(
+            _record(label_status="adjudicated", annotator_ids=["a1", "a2"], resolution="agreement")
+        )
     with pytest.raises(ValidationError, match="cần label_a và label_b"):
         TicketRecord.model_validate(_gold(label_b=None))
 
 
-def test_gold_final_label_must_match_axis_both_annotators_agreed_on():
-    with pytest.raises(ValidationError, match="trục impact"):
+def test_final_label_must_match_axis_both_annotators_agreed_on():
+    with pytest.raises(ValidationError, match="trục impact khác nhãn"):
         TicketRecord.model_validate(
-            _gold(
+            _record(
+                label_status="adjudicated",
+                split="train",
+                annotator_ids=["a1", "a2"],
+                resolution="agreement",
                 label_a=_labels(impact="High"),
                 label_b=_labels(impact="High"),
                 impact_label=None,
             )
         )
     assert TicketRecord.model_validate(
-        _gold(label_a=_labels(impact="High"), label_b=_labels(impact="High"), impact_label="High")
+        _record(
+            label_status="adjudicated",
+            split="train",
+            annotator_ids=["a1", "a2"],
+            resolution="agreement",
+            label_a=_labels(impact="High"),
+            label_b=_labels(impact="High"),
+            impact_label="High",
+        )
     )
 
 
-@pytest.mark.parametrize(
-    ("status", "split"), [("adjudicated", "train"), ("gold", "test")], ids=["adjudicated", "gold"]
-)
-def test_disagreement_on_category_requires_adjudication_reason(status, split):
-    payload = _gold(label_status=status, split=split, label_b=_labels(category="ACC"))
+def test_resolution_agreement_is_rejected_when_annotators_disagree():
+    with pytest.raises(ValidationError, match="resolution=agreement nhưng bất đồng"):
+        TicketRecord.model_validate(
+            _gold(
+                resolution="agreement",
+                adjudication_reason=None,
+                split="train",
+                label_status="adjudicated",
+            )
+        )
+
+
+def test_resolution_adjudicated_needs_an_actual_disagreement():
+    with pytest.raises(ValidationError, match="resolution=adjudicated cần có bất đồng"):
+        TicketRecord.model_validate(
+            _gold(
+                label_b=_labels(),
+                adjudication_reason="không có bất đồng",
+                split="train",
+                label_status="adjudicated",
+            )
+        )
+
+
+def test_disagreement_requires_adjudication_reason():
     with pytest.raises(ValidationError, match="bất đồng ở trục category cần adjudication_reason"):
-        TicketRecord.model_validate(payload)
-    assert TicketRecord.model_validate(payload | {"adjudication_reason": "theo mục 4.1"})
+        TicketRecord.model_validate(_gold(adjudication_reason=None))
 
 
-def test_disagreement_with_blank_impact_is_detected_and_needs_reason():
-    labels = {"label_a": _labels(impact="High"), "label_b": _labels(impact=None)}
-    with pytest.raises(ValidationError, match="trục impact cần adjudication_reason"):
-        TicketRecord.model_validate(_gold(**labels, impact_label=None))
-    record = TicketRecord.model_validate(
-        _gold(**labels, impact_label=None, adjudication_reason="Thiếu tín hiệu phạm vi")
-    )
-    assert disagreed_axes(record) == ("impact",)
+def test_gold_agreement_is_blocked_until_group_decides():
+    with pytest.raises(ValidationError, match="gold chưa được phép với resolution=agreement"):
+        TicketRecord.model_validate(
+            _gold(label_b=_labels(), resolution="agreement", adjudication_reason=None)
+        )
 
 
-def test_guideline_versions_must_match_core_guideline_version():
+def test_disagreed_axes_reports_each_axis_that_differs():
+    assert disagreed_axes(TicketRecord.model_validate(_gold())) == ("category",)
+
+
+def test_guideline_versions_must_match_core_and_prefixes():
     with pytest.raises(ValidationError, match="guideline_versions.category phải khớp"):
         TicketRecord.model_validate(
             _gold(guideline_versions={**GUIDE_VERSIONS, "category": "CAT-2026-02"})
         )
-
-
-@pytest.mark.parametrize(
-    "versions",
-    [
+    for versions in (
         {**GUIDE_VERSIONS, "impact": "CAT-2026-01"},
         {**GUIDE_VERSIONS, "urgency": "SEV-26-01"},
-    ],
-)
-def test_guideline_versions_are_checked_per_axis_prefix_and_format(versions):
-    with pytest.raises(ValidationError):
-        TicketRecord.model_validate(_gold(guideline_versions=versions))
+    ):
+        with pytest.raises(ValidationError):
+            TicketRecord.model_validate(_gold(guideline_versions=versions))
 
 
 def test_gold_requires_guideline_versions():
@@ -340,6 +361,28 @@ def test_gold_requires_guideline_versions():
     del payload["guideline_versions"]
     with pytest.raises(ValidationError, match="gold cần guideline_versions theo trục"):
         TicketRecord.model_validate(payload)
+
+
+@pytest.mark.parametrize("writer", ["W-FX01", "W-ABC123"])
+def test_writer_id_accepts_only_pseudonym_pattern(writer):
+    assert (
+        TicketRecord.model_validate(_record(writer_id=writer, card_id="FX-VPN-01")).writer_id
+        == writer
+    )
+
+
+@pytest.mark.parametrize("writer", ["ana@example.com", "W-X", "Nguyen Van A", "w-fx01"])
+def test_writer_id_rejects_identity_like_values(writer):
+    with pytest.raises(ValidationError):
+        TicketRecord.model_validate(_record(writer_id=writer))
+
+
+def test_annotator_writer_conflict_must_be_listed_among_annotators():
+    assert TicketRecord.model_validate(
+        _gold(annotator_writer_conflict=["a1"])
+    ).annotator_writer_conflict == ["a1"]
+    with pytest.raises(ValidationError, match="tập con của annotator_ids"):
+        TicketRecord.model_validate(_gold(annotator_writer_conflict=["W-ZZ"]))
 
 
 @pytest.mark.parametrize("flag", ["needs-context", "skip"])

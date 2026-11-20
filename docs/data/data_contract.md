@@ -1,69 +1,78 @@
 # Hợp đồng dữ liệu huấn luyện và đánh giá
 
-Trạng thái: CURRENT trong code (`training/data_pipeline/schema.py`), đã chốt các quyết định lượt A ngày 2026-11-20. Các mục đánh dấu **[cần duyệt]** chưa được chủ dự án xác nhận.
-Kiểm thử: `tests/data/test_data_schema.py`, `tests/data/test_legacy_mapping.py`.
+Trạng thái: CURRENT trong code (`training/data_pipeline/schema.py`). Các quyết định đã chốt ngày 2026-11-20 được ghi ở mục 3 và 7. Mục đánh dấu **[cần duyệt]** chưa được nhóm xác nhận.
+Kiểm thử: `tests/data/test_data_schema.py`, `tests/data/test_legacy_fixture.py`, `tests/data/test_writers_stats_split.py`.
 Hợp đồng này là dữ liệu nội bộ của AI Service. Không thay đổi `contracts/ai/v1/openapi.yaml`.
 
 ## 1. Nguyên tắc
 
-- Mỗi bản ghi là một phiếu đã khử định danh với `ticket_id` giả. Không dùng ID gốc của hệ thống.
-- Thời điểm dùng UTC có múi giờ (offset 0). Thời điểm không có múi giờ hoặc khác UTC bị từ chối.
-- Schema từ chối trường lạ (`extra="forbid"`). Không có trường Priority, người xử lý, nhóm xử lý hay trạng thái phiếu.
+- Mỗi bản ghi là một phiếu đã khử định danh, có `ticket_id` giả. Không dùng ID gốc của hệ thống.
+- Thời điểm dùng UTC có múi giờ (offset 0). Thời điểm khác UTC bị từ chối.
+- Schema từ chối trường lạ (`extra="forbid"`). Không có Priority, người xử lý, nhóm xử lý hay trạng thái phiếu.
 - Priority không phải nhãn dự đoán. Backend tính Priority bằng `PriorityMatrix`.
 - Impact và Urgency có thể là `null`. Không suy ra `High` khi thiếu tín hiệu.
-- Các mã Category, Impact, Urgency lấy từ `domain/classification.py`, trùng `contracts/ai/v1`. Không định nghĩa lại enum.
+- Category, Impact, Urgency lấy từ `domain/classification.py`, trùng `contracts/ai/v1`. Không định nghĩa lại enum.
+- Người viết ngoài nhóm được nhận diện bằng bí danh `writer_id` (dạng `W-` và 2–12 ký tự chữ, số). Không lưu tên, email, số điện thoại. Ánh xạ bí danh sang người thật nằm ngoài repo.
 
 ## 2. Schema lõi
 
 | Trường | Kiểu | Null | Ràng buộc |
 | --- | --- | --- | --- |
 | `ticket_id` | chuỗi | không | không rỗng; ID giả |
-| `created_at` | thời điểm | không | UTC, offset 0 |
-| `source` | enum | không | `real`, `surveyed`, `public_translated`, `synthetic` (đã xác nhận) |
-| `text_title` | chuỗi | không | không rỗng |
-| `text_description` | chuỗi | không | không rỗng |
-| `text_normalized` | chuỗi | không | không rỗng; tạo bằng `adapters/classifiers/ml/text.normalize` |
-| `text_segmented` | chuỗi | có | chuẩn bị cho PhoBERT, chưa dùng |
+| `created_at` | thời điểm | không | UTC, offset 0. Với nguồn công khai là thời điểm lấy dữ liệu |
+| `source` | enum | không | `real`, `surveyed`, `public_translated`, `synthetic` |
+| `text_title` | chuỗi | không | không rỗng; đã che PII |
+| `text_description` | chuỗi | không | không rỗng; đã che PII, giữ dấu |
+| `text_normalized` | chuỗi | không | tạo bằng `ml/text.normalize` (NFKC, casefold). Cùng hàm với suy luận |
+| `text_segmented` | chuỗi | có | chưa dùng (PhoBERT, tương lai). Khi có: lấy từ văn bản NFC **chưa casefold**, không lấy từ `text_normalized` |
 | `category_label` | enum 11 mã | có | `ACC NET VPN MAIL SW HW PRINT ACCESS EQUIP SEC OTHER` |
-| `impact_label` | enum | có | `Low`, `Medium`, `High`, `null` (schema cho phép cả ba mức; xem mục 4) |
-| `urgency_label` | enum | có | `Low`, `Medium`, `High`, `null` (như trên) |
+| `impact_label` | enum | có | `Low`, `Medium`, `High`, `null`. Schema cho cả ba mức; mẫu gán chỉ nhận `High` hoặc trống (mục 4) |
+| `urgency_label` | enum | có | như `impact_label` |
 | `tier_label` | enum | có | `L1`, `L2`, `L3`, `null`. PROPOSED, chỉ để mở rộng |
 | `signals` | đối tượng | có | sáu khóa ở mục 5 |
 | `requester_category` | enum 11 mã | có | nhãn yếu do người gửi chọn. Không làm feature |
 | `agent_final_category` | enum 11 mã | có | chỉ dùng sau rà soát. Không làm feature |
 | `label_status` | enum | không | `draft`, `adjudicated`, `gold` |
 | `annotator_ids` | danh sách chuỗi | không (có thể rỗng) | ID người gán ẩn danh |
-| `guideline_version` | chuỗi | không | phiên bản hướng dẫn của Category, ví dụ `CAT-2026-01` (đã xác nhận giữ ở lõi) |
-| `provenance` | đối tượng | không | bốn trường bắt buộc, xem bên dưới |
-| `split_group_id` | chuỗi | không | nhóm không được nằm ở hai split |
-| `split` | enum | không | `train`, `validation`, `calibration`, `test`, `challenge` (đã xác nhận) |
-
-`provenance` gồm bốn trường bắt buộc: `license`, `consent`, `source_revision` (không rỗng), và `checksum` (SHA-256 dạng hex thường, 64 ký tự).
+| `guideline_version` | chuỗi | không | phiên bản hướng dẫn của Category, ví dụ `CAT-2026-01` |
+| `provenance` | đối tượng | không | `license`, `consent`, `source_revision` không rỗng; `checksum` là SHA-256 hex 64 ký tự của văn bản gốc |
+| `split_group_id` | chuỗi | không | nhóm (thẻ, hoặc cụm gần trùng). Một nhóm nằm ở đúng một tập |
+| `split` | enum | không | `train`, `validation`, `calibration`, `test`, `challenge` |
 
 ## 3. Schema mở rộng (không đổi schema lõi)
 
 | Trường | Kiểu | Mặc định | Ghi chú |
 | --- | --- | --- | --- |
 | `parent_id` | chuỗi | null | bắt buộc với `synthetic` |
-| `source_language` | chuỗi | null | ví dụ `vi`, `en`, `de` |
+| `source_language` | chuỗi | null | mã ISO 639-1 từ langdetect, hoặc `unknown` (mục 8) |
 | `text_original` | chuỗi | null | bản gốc của `public_translated`; bắt buộc với nguồn đó |
 | `flags` | danh sách | rỗng | `needs-context`, `skip`, `multi-intent` |
-| `label_a`, `label_b` | đối tượng `category`, `impact`, `urgency` | null | Nhãn của hai người gán độc lập theo từng trục. Adjudicated và gold bắt buộc có cả hai. Bất đồng suy ra từ hai đối tượng này, không có cờ riêng |
-| `adjudication_reason` | chuỗi | null | Lý do phân xử. Bắt buộc khi có bất đồng ở bất kỳ trục nào |
-| `guideline_versions` | đối tượng `category`, `impact`, `urgency` | null | Phiên bản hướng dẫn theo trục. Gold bắt buộc có. Tiền tố: `CAT-` cho category, `SEV-` cho impact và urgency |
+| `label_a`, `label_b` | đối tượng `category`, `impact`, `urgency` | null | nhãn của hai người gán độc lập theo trục. Adjudicated và gold bắt buộc có cả hai |
+| `resolution` | enum | null | **Thêm mới (2026-11-20).** `agreement`: hai người gán giống nhau trên mọi trục. `adjudicated`: có bất đồng ở ít nhất một trục và người phân xử đã chốt. Draft không có |
+| `adjudication_reason` | chuỗi | null | lý do phân xử, tách khỏi `resolution`. Bắt buộc khi `resolution = adjudicated`. Không được có khi `agreement` |
+| `guideline_versions` | đối tượng `category`, `impact`, `urgency` | null | phiên bản theo trục. Gold bắt buộc có. Tiền tố: `CAT-` cho category, `SEV-` cho impact và urgency. `category` phải khớp `guideline_version` |
+| `writer_id` | chuỗi | null | **Thêm mới.** Bí danh người viết (`W-...`). Chỉ có với phiếu người viết |
+| `card_id` | chuỗi | null | **Thêm mới.** Thẻ kịch bản của phiếu người viết. Dùng để tra Category dự kiến và nhóm challenge |
+| `annotator_writer_conflict` | danh sách chuỗi | rỗng | **Thêm mới.** Các người gán trùng `writer_id` của cùng phiếu. Phải là tập con của `annotator_ids`. Các ca này bị loại khỏi kappa |
 | `pii_review_status` | enum | `pending` | `pending`, `reviewed`, `flagged` |
-| `preprocessing_version` | chuỗi | null | ghi phiên bản `PREPROCESSING_VERSION` đã dùng |
+| `preprocessing_version` | chuỗi | null | phiên bản `PREPROCESSING_VERSION` đã dùng |
 | `bilingual_link_id` | chuỗi | null | liên kết bản gốc và bản dịch |
 
-Đã bỏ cờ `disagreement` (quyết định ngày 2026-11-20). Bất đồng được tính từ `label_a` và `label_b`, nên không thể mâu thuẫn với nhãn gốc.
+Đã bỏ cờ `disagreement` (quyết định 2026-11-20). Bất đồng được suy ra từ `label_a` và `label_b`.
+
+### 3.1 Vì sao có `resolution`
+
+Trước đây lý do phân xử và việc có phân xử bị gộp. Từ 2026-11-20 tách hai thứ: `resolution` cho biết ca được chốt bằng đồng thuận hay bằng phân xử; `adjudication_reason` chỉ là lý do.
 
 ## 4. Nhãn Impact và Urgency
 
-- Schema chấp nhận `Low`, `Medium`, `High`, `null` (contract v1 cũng có ba mức này).
+- Schema chấp nhận `Low`, `Medium`, `High`, `null`. Contract v1 cũng có ba mức này.
 - Rubric chỉ có quy tắc `High` được duyệt (g1 mục 2). Rubric `Low` và `Medium` là **PROPOSED**.
-- Theo quyết định ngày 2026-11-20, **chưa gán nhãn thật `Low` hoặc `Medium`** khi chưa được duyệt. Mẫu cho người gán chỉ cho phép `High` hoặc bỏ trống, theo g2 giữ nguyên. Kiểm tra quy định này nằm ở công cụ nhập nhãn (lượt B), không nằm ở schema.
+- Chưa gán nhãn thật `Low` hoặc `Medium`. Mẫu gán chỉ nhận `High` hoặc trống, theo g2 giữ nguyên. Kiểm tra này nằm trong công cụ gán nhãn (`labeling.read_annotations`), không nằm trong schema.
 
-## 5. Tín hiệu (`signals`, sáu khóa bắt buộc khi đối tượng không null)
+## 5. Tín hiệu (`signals`)
+
+Sáu khóa bắt buộc khi đối tượng không null:
 
 | Khóa | Giá trị hợp lệ |
 | --- | --- |
@@ -74,7 +83,7 @@ Hợp đồng này là dữ liệu nội bộ của AI Service. Không thay đ�
 | `sensitive_security` | `true`, `false` (kiểu bool thật, không nhận chuỗi) |
 | `infra_domain` | `server`, `network`, `application`, `endpoint`, `none` |
 
-Tín hiệu là bằng chứng hiển thị cho Agent, không phải quyết định. Thiếu tín hiệu thì ghi `unknown`, không suy đoán.
+Tín hiệu là bằng chứng hiển thị cho Agent, không phải quyết định. Thiếu tín hiệu thì ghi `unknown`.
 
 ## 6. Quy tắc dùng trường (PROPOSED về feature)
 
@@ -82,10 +91,11 @@ Tín hiệu là bằng chứng hiển thị cho Agent, không phải quyết đ�
 | --- | --- |
 | `text_title`, `text_description` | Input dự đoán duy nhất ở P0 |
 | `text_normalized` | Tạo từ hai trường trên bằng `ml/text.normalize`. Không thêm nội dung |
-| `created_at` | Chia và theo dõi. Không làm feature nếu gây rò rỉ thời gian |
+| `created_at` | Theo dõi. Không dùng để chia tập từ nguồn công khai |
 | `category_label`, `impact_label`, `urgency_label` | Nhãn (target) |
 | `signals` | Bằng chứng cho người gán và để kiểm tra; không làm feature ở P0 |
 | `requester_category` | Chỉ đối chiếu nhiễu nhãn. Không làm feature khi chưa có ADR |
+| `writer_id`, `card_id` | Chỉ để chia nhóm, kiểm tập trung và theo dõi tiến độ. Không làm feature |
 | `agent_final_category`, người xử lý, team, trạng thái, bình luận | **Không** làm feature (rò rỉ nhãn) |
 
 ## 7. Luật nhất quán
@@ -95,41 +105,63 @@ Lỗi làm bản ghi không hợp lệ (`label_errors`):
 1. `source` là `synthetic` hoặc `public_translated` thì `split` phải là `train`.
 2. `synthetic` phải có `parent_id`. `public_translated` phải có `text_original` và `bilingual_link_id`.
 3. `split` thuộc `validation`, `calibration`, `test`, `challenge` thì `label_status` phải là `gold`.
-4. `adjudicated` và `gold` phải có `label_a`, `label_b` và ít nhất hai `annotator_ids` khác nhau.
-5. Trục mà `label_a` khác `label_b` (null được tính là một giá trị) thì phải có `adjudication_reason`.
-6. Trục mà hai người gán thống nhất thì nhãn cuối (`category_label`, `impact_label`, `urgency_label`) phải bằng giá trị đó. Không cho ghi đè âm thầm.
-7. `gold` phải có `category_label`, `pii_review_status = reviewed`, `guideline_versions`, và không mang cờ `needs-context` hoặc `skip`.
-8. `guideline_versions.category` phải khớp `guideline_version`. Tiền tố từng trục phải đúng (`CAT-` và `SEV-`).
+4. Draft không có `resolution`.
+5. `adjudicated` và `gold` phải có `label_a`, `label_b`, và ít nhất hai `annotator_ids` khác nhau.
+6. `resolution = agreement` không được có trục bất đồng và không được có `adjudication_reason`.
+7. `resolution = adjudicated` phải có ít nhất một trục bất đồng và phải có `adjudication_reason`.
+8. Trục mà hai người gán thống nhất thì nhãn cuối phải bằng giá trị đó. Không cho ghi đè âm thầm.
+9. `gold` phải có `resolution = adjudicated` (**quy định hiện tại, xem 7.1**), `category_label`, `pii_review_status = reviewed`, `guideline_versions`, và không mang cờ `needs-context` hoặc `skip`.
+10. `guideline_versions.category` phải khớp `guideline_version`. Tiền tố từng trục phải đúng.
+11. `annotator_writer_conflict` phải là tập con của `annotator_ids`.
+12. `writer_id` phải đúng dạng bí danh. Email hoặc tên thật bị từ chối.
 
 Cảnh báo cần rà soát, không loại bản ghi (`review_warnings`):
 
-9. `sensitive_security = true` mà `category_label` không phải `SEC`.
-10. `infra_domain = server` mà `category_label = NET`. Sự cố server mặc định là `OTHER` (ADR-AI-11).
+13. `sensitive_security = true` mà `category_label` không phải `SEC`.
+14. `infra_domain = server` mà `category_label = NET`. Sự cố server mặc định là `OTHER` (ADR-AI-11).
 
-Lỗi cấp bộ dữ liệu (trùng `ticket_id`, rò rỉ nhóm giữa các split, synthetic có parent trong evaluation, phân bố không đủ) **chưa** nằm trong schema. Thuộc quality gate ở lượt C.
+Kiểm cấp bộ dữ liệu nằm ở `quality.py` (mục 10).
 
-## 8. Giá trị cũ và ánh xạ (`training/data_pipeline/legacy.py`)
+### 7.1 Gold và ca đồng thuận (chờ quyết định của nhóm)
 
-Hàm ánh xạ chỉ trả giá trị đã đối chiếu được với tài liệu của dự án. Giá trị khác bị từ chối với lý do, không đoán.
+Quy định hiện tại: **gold chỉ được gán cho ca có bất đồng đã phân xử** (`resolution = adjudicated`). Ca hai người gán giống nhau (`agreement`) không được là gold. Đây là chỉ đạo ngày 2026-11-20, chờ nhóm quyết định.
 
-| Giá trị cũ | Trường | Trạng thái | Ghi chú |
+Hệ quả cần biết trước khi nhóm quyết định: nếu chỉ lấy gold từ ca bất đồng, mẫu gold lệch về các ca khó, và số phiếu cần viết tăng lớn (xem `data_pipeline_runbook.md` mục 4). Thay đổi quy định phải làm bằng văn bản quyết định và sửa `GOLD_ALLOWED_RESOLUTIONS` trong `schema.py`. Không tự sửa.
+
+## 8. Giá trị cũ và ánh xạ
+
+### 8.1 Ánh xạ (`training/data_pipeline/legacy.py`)
+
+Chỉ ánh xạ giá trị đã đối chiếu được với tài liệu của dự án. Giá trị khác bị từ chối kèm lý do, không đoán.
+
+| Giá trị cũ | Trường | Trạng thái | Lý do |
 | --- | --- | --- | --- |
-| `real`, `surveyed`, `synthetic` | source | Đã ánh xạ, cùng ý nghĩa | Tên trùng |
-| `train` | split | Đã ánh xạ, cùng ý nghĩa | Tên trùng |
-| `public` | source | **Từ chối, chờ quyết định** | g2 mục 7 ghi `public`. Schema mới chỉ có `public_translated`, chỉ dành cho bản đã dịch. Không có bằng chứng bản này đã dịch. |
-| `dev` | split | **Từ chối, chờ quyết định** | ml-plan mục 6.3 dùng `dev` là tập không gold, tách 20% từ nhóm huấn luyện+dev. `validation` của schema mới chỉ nhận gold, nên không khớp. |
-| `gold` | split | **Từ chối, chờ quyết định** | `DATASET.md` dùng `gold` là tên lọc của runner, không phải split. Không xác định được validation, test hay challenge. |
+| `real`, `surveyed`, `synthetic` | source | Ánh xạ, cùng ý nghĩa | Tên trùng |
+| `train` | split | Ánh xạ, cùng ý nghĩa | Tên trùng |
+| `public` | source | **Từ chối** | g2 mục 7 ghi `public`. Schema mới chỉ có `public_translated`, chỉ dành cho bản đã dịch. Không có bằng chứng nào cho thấy bản này là bản dịch |
+| `dev` | split | **Từ chối** | `validation` của schema mới chỉ nhận gold. `dev` trong ml-plan mục 6.3 là tập không gold tách từ nhóm huấn luyện+dev |
+| `gold` | split | **Từ chối** | `gold` trong `DATASET.md` là tên lọc của runner, không phải split |
 
-Với ba giá trị chờ quyết định, cần chủ dự án chọn một trong các hướng:
-- `public`: (a) coi là đã dịch và ánh xạ sang `public_translated` (cần xác nhận bản đã dịch); (b) giữ là nguồn khác, thêm giá trị mới vào enum (cần ADR); (c) loại khỏi dữ liệu.
-- `dev`: (a) ánh xạ sang `train` nếu là phần huấn luyện; (b) gán lại nhãn để thành gold và ánh xạ sang `validation`; (c) bỏ.
-- `gold`: cần split đích cho từng dòng (`validation`, `test`, `challenge`). Không có quy tắc chung.
+### 8.2 Quyết định 2026-11-20 về ba giá trị cũ
 
-Không sửa file cũ (`evaluation/DATASET.md`, `evaluation/sample-classification.jsonl`).
+- Loại khỏi dataset chính thức. Chỉ giữ làm fixture smoke: `tests/data/fixtures/fixture_legacy_values.jsonl` (3 dòng, có tiền tố `FIXTURE`).
+- Không gán lại thành gold nếu không có bằng chứng gán độc lập và phân xử.
+
+**Số dòng mỗi loại (đếm ngày 2026-11-20):**
+
+| Giá trị | Số dòng dữ liệu trong repo | Ghi chú |
+| --- | --- | --- |
+| `public` (là giá trị `source`) | 0 | Không có tệp dữ liệu nào dùng giá trị này |
+| `dev` (là giá trị `split`) | 0 | Không có |
+| `gold` (là giá trị `split`) | 0 | 3 chỗ xuất hiện trong `evaluation/DATASET.md` và `tests/unit/test_evaluation_runner.py` đều là ví dụ, không phải dòng dữ liệu |
+
+Tệp `evaluation/sample-classification.jsonl` (11 dòng) dùng khóa `goldCategory` và không có trường `source` hay `split`. Tệp này không thuộc dataset chính thức (`DATASET.md`).
+
+**`public` có phải bản dịch từ tasksource không?** Không có bằng chứng. Tasksource là dữ liệu gốc chưa dịch (văn bản tiếng Anh, Đức, Bồ Đào Nha, Tây Ban Nha). Không có bản dịch nào được nhập. Tên `public` trong g2 không gắn với tasksource. Vì vậy không ánh xạ `public` sang `public_translated`.
 
 ## 9. Ánh xạ sang định dạng runner (`evaluation/DATASET.md`)
 
-Runner hiện đọc JSONL với các trường `id`, `title`, `description`, `category`, `impact`, `urgency`, `split`. Schema mới khác tên trường. Bộ chuyển đổi chưa viết; thuộc lượt C khi xuất gold.
+Runner đọc JSONL với các trường `id`, `title`, `description`, `category`, `impact`, `urgency`, `split`. Schema mới khác tên trường. Bộ chuyển đổi chưa viết. Việc này thuộc khi xuất gold, sau khi có gold.
 
 | Schema mới | Runner |
 | --- | --- |
@@ -137,19 +169,36 @@ Runner hiện đọc JSONL với các trường `id`, `title`, `description`, `c
 | `text_title`, `text_description` | `title`, `description` |
 | `category_label` | `category` (runner cũ đọc `goldCategory`) |
 | `impact_label`, `urgency_label` | `impact`, `urgency` |
-| `split` | `split` (runner dùng `train`, `dev`, `gold`; xem mục 8) |
+| `split` | `split` (runner dùng `train`, `dev`, `gold`) **[cần duyệt]** |
 
-## 10. Lưu trữ
+## 10. Lưu trữ, chia tập và đóng băng
 
 - Dữ liệu làm việc và thô nằm trong `data/` ở gốc repo, bị `.gitignore` chặn (`/data/`).
-- Bản v1 đã đóng băng, đã che PII, có consent, và đã qua quality gate PASS mới được đưa vào `evaluation/data/v1/`.
-- Manifest là `MANIFEST.json` theo runner (`evaluation/DATASET.md`), không tạo `manifest.yaml`. Ghi SHA-256 từng file và số mẫu. Các trường provenance được ghi trong manifest riêng (lượt C).
+- Chia tập chạy được khi có dữ liệu; kết quả nằm trong `data/processed/splits/`. Phân công `assignment.json` có fingerprint để kiểm tái lập.
+- Đóng băng v1 vào `data/v1/` chỉ khi toàn bộ kiểm tra của cổng chất lượng (trừ manifest) đều PASS. Lệnh `freeze` từ chối và thoát mã 2 nếu không đạt.
+- Mỗi tập ghi `train|validation|calibration|test|challenge` ở dạng JSONL (đầy đủ schema) và CSV (phẳng, để đọc bằng bảng tính).
+- `MANIFEST.json` (theo runner, không tạo `manifest.yaml`): `data_version`, `taxonomy_version`, `guideline_version` theo trục, nguồn (revision, giấy phép, DOI), tóm tắt consent, `preprocessing_version`, `split_seed`, cấu hình cổng, `created_at`, kết quả cổng theo kiểm tra, và SHA-256 cùng số dòng của từng file.
+- Sửa nhãn sau khi đóng băng phải tạo phiên bản mới (v2), không sửa âm thầm. `verify_manifest` phát hiện sửa đổi.
 
-## 11. Kiểm thử đã chạy (lượt A, sau khi sửa theo quyết định ngày 2026-11-20)
+### 10.1 Chia tập (`split.py`)
 
-| Lệnh | Mã thoát | Kết quả |
-| --- | --- | --- |
-| `python -m pytest -o addopts="" -q tests/data` (Python 3.12.16) | 0 | 79 passed |
-| `python -m ruff check training tests/data` | 0 | All checks passed! |
+- Nhóm (`split_group_id`) đi nguyên khối. Thứ tự xử lý nhóm theo hash(seed, nhóm), không theo thứ tự đầu vào. Kết quả tái lập và độc lập thứ tự.
+- Tập đánh giá chỉ nhận gold từ nguồn thật hoặc khảo sát, cùng một Category trong nhóm. Thứ tự ưu tiên: challenge (nếu nhóm có thẻ tag), test, validation, calibration.
+- `public_translated` và `synthetic` không vào tập đánh giá. Biến thể của cha đánh giá bị loại và ghi lý do.
+- Mẫu chưa gán nhãn (draft không có Category) không vào train và được ghi là `unlabelled`.
+- Mục tiêu số lượng (`TARGETS`, ESTIMATE của nhóm): train ≥50, validation ≥15 (tối đa 20), test ≥30 mỗi Category; challenge ≥10 mỗi nhóm lỗi. Thiếu hụt được ghi theo tập và Category.
+- Mức tối thiểu train chỉ đếm mẫu do người viết hoặc nguồn thật tạo ra. Biến thể tổng hợp không được dùng để bù số lượng (chỉ đạo của nhóm).
+- Calibration không có mục tiêu. Nhóm chưa định mức nên gate ghi BLOCKED. Không tự tạo dữ liệu.
 
-Kết quả toàn repo và kiểm tra Python 3.12 trước commit được ghi trong báo cáo bàn giao.
+## 11. Kiểm thử đã chạy
+
+Trên Python 3.12.16, máy cục bộ, ngày 2026-11-20 (lần chạy cuối):
+
+| Lệnh | Kết quả |
+| --- | --- |
+| `python -m ruff check .` | All checks passed! |
+| `python -m pytest -o addopts="" -q tests/data` | 175 passed |
+| `python -m pytest -o addopts="" -q` (toàn repo) | 347 passed |
+| `python scripts/validate_ai_contract.py` | Hợp đồng v1 và checksum khớp |
+
+Chưa chạy CI trên GitHub.

@@ -1,0 +1,5 @@
+card_id,category_expected,scenario,affected_scope,service_blocked,workaround,deadline,sensitive_security,infra_domain,variation_focus,split_group_id
+FX-ACC-01,ACC,FIXTURE: khóa tài khoản sau nhiều lần nhập sai mật khẩu,individual,yes,no,none,false,endpoint,có dấu,FX-ACC-01
+FX-VPN-01,VPN,FIXTURE: không kết nối được VPN từ nhà,individual,yes,no,none,false,network,không dấu,FX-VPN-01
+FX-HW-01,HW,FIXTURE: màn hình laptop bị sọc,individual,yes,yes,none,false,endpoint,viết tắt,FX-HW-01
+FX-SEC-01,SEC,FIXTURE: nghi phishing sau khi nhập mật khẩu vào trang lạ,individual,unknown,unknown,today,true,endpoint,câu cụt,FX-SEC-01

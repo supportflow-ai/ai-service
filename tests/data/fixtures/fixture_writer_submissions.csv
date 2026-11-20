@@ -1,0 +1,9 @@
+writer_id,card_id,title,description,consent_form,consent_confirmed,contains_personal_info
+W-FX01,FX-ACC-01,Không đăng nhập được,Sáng nay em nhập sai mật khẩu nhiều lần nên bị khóa tài khoản,CONSENT-v1,yes,no
+W-FX02,FX-VPN-01,vpn k vào được,từ nhà k kết nối đc vpn. liên hệ anh Trần Văn Minh qua minh.tran@example.com,CONSENT-v1,yes,no
+W-FX01,FX-ACC-01,Thử nghiệm,Không có đồng ý,,no,no
+W-FX03,FX-SEC-01,Nghi phishing,Nhận email lạ yêu cầu nhập lại mật khẩu,CONSENT-v1,yes,yes
+W-FX02,FX-UNKNOWN-99,Máy in lỗi,Máy in không in được,CONSENT-v1,yes,no
+W-FX03,FX-HW-01,Màn hình bị sọc,Laptop hiện sọc đen ngang màn hình từ sáng nay,CONSENT-v1,yes,no
+W-FX02,FX-ACC-01,Không đăng nhập được,Sáng nay em nhập sai mật khẩu nhiều lần nên bị khóa tài khoản,CONSENT-v1,yes,no
+W-FX01,FX-ACC-01,Không đăng nhập được,Sáng nay em nhập sai mật khẩu nhiều lần nên bị khóa tài khoản.,CONSENT-v1,yes,no

@@ -1,0 +1,3 @@
+{"id": "FX-LEG-01", "title": "FIXTURE public", "description": "FIXTURE dòng định dạng cũ", "source": "public", "split": "train", "category": "VPN"}
+{"id": "FX-LEG-02", "title": "FIXTURE dev", "description": "FIXTURE dòng định dạng cũ", "source": "real", "split": "dev", "category": "ACC"}
+{"id": "FX-LEG-03", "title": "FIXTURE gold", "description": "FIXTURE dòng định dạng cũ", "source": "real", "split": "gold", "category": "NET"}
