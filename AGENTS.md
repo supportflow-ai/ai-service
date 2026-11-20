@@ -35,6 +35,8 @@ Bảy điều cần nhớ trước khi sửa:
 | `tests/unit`, `integration`, `contract` | Kiểm thử đơn vị, API và hợp đồng |
 | `evaluation/` | Runner đánh giá ba trường (`--provider`, `--dataset`, `--split`, `--routing-map`, `--robustness`; xem `evaluation/DATASET.md`); `sample-classification.jsonl` chỉ là dữ liệu smoke, không phải gold set |
 | `scripts/` | `validate_ai_contract.py`, `smoke_http.py`, `smoke_knowledge_index.py`, `download_embedding_model.py` |
+| `training/` | Mã chuẩn bị dữ liệu (`data_pipeline/`: schema, ánh xạ, tiền xử lý, gán nhãn). Không đóng gói vào image runtime |
+| `docs/data/` | Tài liệu dữ liệu: hợp đồng, taxonomy, hướng dẫn gán nhãn, nguồn, báo cáo chất lượng. Dữ liệu thô nằm trong `data/` và bị `.gitignore` |
 
 Tài liệu: [README](README.md), [kiến trúc](docs/architecture.md), [đối chiếu Backend–AI](docs/backend-alignment.md), [pipeline Knowledge](docs/knowledge-index-pipeline.md), [kiểm chứng](docs/knowledge-index-verification.md).
 
