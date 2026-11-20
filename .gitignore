@@ -10,6 +10,9 @@ __pycache__/
 dist/
 build/
 *.egg-info/
+
+# Dữ liệu thô và bản làm việc (docs/data/data_contract.md). Chỉ gốc repo, để evaluation/data/v1 vẫn commit được sau quality gate.
+/data/
 evaluation/reports/*.json
 !evaluation/reports/.gitkeep
 
