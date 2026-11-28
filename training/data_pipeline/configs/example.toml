@@ -34,3 +34,13 @@ split_seed = 20261120           # tái lập phân chia tập, cũng dùng để
 
 # Calibration: để trống = nhóm chưa định mức, cổng ghi WARN (không chặn).
 # calibration_quota_per_category = 0
+
+# Trường quản trị cho `export-trainer` (MANIFEST của trainer). Chưa điền: nhóm khai báo trước khi xuất.
+# Thiếu trường nào thì lệnh từ chối. Không điền giá trị thay nhóm.
+# [governance]
+# source = ""
+# licenseOrApproval = ""
+# owner = ""
+# access = ""
+# retention = ""
+# deidentification = ""

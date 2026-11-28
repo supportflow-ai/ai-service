@@ -12,7 +12,7 @@ from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
-from training.data_pipeline import labeling, pipeline, sources, stats, writers
+from training.data_pipeline import labeling, pipeline, sources, stats, trainer_export, writers
 from training.data_pipeline.store import read_csv, read_jsonl, write_csv, write_jsonl
 
 
@@ -223,6 +223,20 @@ def cmd_freeze(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_export_trainer(args: argparse.Namespace) -> int:
+    config_path = Path(args.config)
+    try:
+        config = pipeline.load_config(config_path)
+        manifest = trainer_export.export_for_trainer(
+            config.work_dir / "v1", Path(args.out), trainer_export.load_governance(config_path)
+        )
+    except RuntimeError as exc:
+        print(f"Từ chối: {exc}", file=sys.stderr)
+        return 2
+    _emit({"version": manifest["version"], "files": manifest["files"]})
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m training.data_pipeline")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -322,6 +336,13 @@ def build_parser() -> argparse.ArgumentParser:
         "Đóng băng v1 và MANIFEST.json (chỉ khi gate PASS)",
         cmd_freeze,
         ("--config", {"required": True}),
+    )
+    add(
+        "export-trainer",
+        "Xuất v1 sang dạng trainer đọc. Trường quản trị lấy từ [governance]",
+        cmd_export_trainer,
+        ("--config", {"required": True}),
+        ("--out", {"required": True}),
     )
     add(
         "pii-queue",
