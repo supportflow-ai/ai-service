@@ -1,31 +1,31 @@
 card_id,category_expected,scenario,affected_scope,service_blocked,workaround,deadline,sensitive_security,infra_domain,variation_focus,split_group_id,review_status
-DRAFT-CS-01,MAIL,"Outlook báo lỗi 0x800CCC0E khi gửi mail và shared mailbox của phòng kế toán không đồng bộ được",group,yes,no,today,false,application,code-switching,DRAFT-CS-01,pending_review
-DRAFT-CS-02,NET,"Wi-Fi tầng ba kết nối được nhưng DNS không resolve, ping IP nội bộ vẫn bình thường nên nghi lỗi DHCP scope",group,yes,no,today,false,network,code-switching,DRAFT-CS-02,pending_review
-DRAFT-CS-03,SW,"Excel add-in của team tài chính crash khi mở file có macro, reinstall Office xong vẫn lặp lại",group,no,yes,soon,false,application,code-switching,DRAFT-CS-03,pending_review
-DRAFT-CS-04,PRINT,"Printer HP ở phòng họp báo offline dù ping được IP, driver cũ có thể không tương thích với Windows 11",group,yes,yes,today,false,endpoint,code-switching,DRAFT-CS-04,pending_review
-DRAFT-CS-05,ACC,"Azure AD đòi MFA liên tục sau khi đổi số điện thoại, cần reset authenticator cho tài khoản cá nhân",individual,yes,no,today,false,application,code-switching,DRAFT-CS-05,pending_review
-DRAFT-CS-06,VPN,"GlobalProtect tự ngắt kết nối mỗi 10 phút khi làm việc từ quán cà phê, đổi sang AnyConnect vẫn bị",individual,yes,no,today,false,endpoint,code-switching,DRAFT-CS-06,pending_review
-DRAFT-CS-07,HW,"Laptop Dell báo SMART error trên ổ SSD và Windows khởi động chậm, chưa backup được dữ liệu",individual,yes,no,today,false,endpoint,code-switching,DRAFT-CS-07,pending_review
-DRAFT-CS-08,ACCESS,"Cần cấp role Viewer trên workspace Power BI của team Finance để xem dashboard báo cáo tháng",individual,no,no,soon,false,application,code-switching,DRAFT-CS-08,pending_review
-DRAFT-CS-09,SW,"SAP GUI báo session timeout ngay sau khi chọn Transaction, các máy khác trong team Logistics vẫn bình thường",individual,yes,no,today,false,application,code-switching,DRAFT-CS-09,pending_review
-DRAFT-CS-10,EQUIP,"Cần cấp docking station USB-C và monitor 27 inch cho nhân viên onboarding tuần sau",individual,no,no,soon,false,none,code-switching,DRAFT-CS-10,pending_review
-DRAFT-MI-01,NET,"Không vào được mạng nội bộ từ sáng và máy in tầng hai cũng không in được, nhờ kiểm tra cả hai",group,yes,no,today,false,network,nhiều ý định,DRAFT-MI-01,pending_review
-DRAFT-MI-02,ACC,"Quên mật khẩu máy tính và cần xin thêm quyền đọc thư mục Nhân sự trong hôm nay",individual,yes,no,today,false,endpoint,nhiều ý định,DRAFT-MI-02,pending_review
-DRAFT-MI-03,MAIL,"Mailbox đã đầy nên không nhận được thư và điện thoại công ty cũng cần cấu hình lại Outlook",individual,yes,no,soon,false,application,nhiều ý định,DRAFT-MI-03,pending_review
-DRAFT-MI-04,SW,"Phần mềm kế toán lỗi khi xuất báo cáo và cả phòng cần cài thêm bản Java mới để dùng được",group,yes,no,today,false,application,nhiều ý định,DRAFT-MI-04,pending_review
-DRAFT-MI-05,PRINT,"Máy in trong phòng thiết kế bị kẹt giấy liên tục và đề nghị mua thêm một máy in mới",group,yes,yes,soon,false,endpoint,nhiều ý định,DRAFT-MI-05,pending_review
-DRAFT-MI-06,VPN,"VPN từ nhà không vào được và tôi cũng cần thêm quyền truy cập vào hệ thống báo cáo",individual,yes,no,today,false,network,nhiều ý định,DRAFT-MI-06,pending_review
-DRAFT-MI-07,HW,"Laptop nóng và quạt kêu to, đồng thời đề nghị đổi sang ổ cứng lớn hơn cho máy này",individual,yes,no,soon,false,endpoint,nhiều ý định,DRAFT-MI-07,pending_review
-DRAFT-MI-08,SEC,"Nhận email giả mạo yêu cầu đổi mật khẩu và máy có tiến trình lạ đang chạy nền",individual,yes,no,today,true,endpoint,nhiều ý định,DRAFT-MI-08,pending_review
-DRAFT-MI-09,NET,"Phòng họp B không có mạng dây và cần thêm hai cổng switch cho buổi demo sáng mai",group,yes,no,today,false,network,nhiều ý định,DRAFT-MI-09,pending_review
-DRAFT-MI-10,EQUIP,"Cần cấp điện thoại công việc mới và chuyển số cũ sang máy mới cho nhân viên vừa được điều chuyển",individual,no,no,soon,false,none,nhiều ý định,DRAFT-MI-10,pending_review
-DRAFT-THN-01,OTHER,"Máy chủ báo lỗi từ sáng và không rõ là máy chủ nào, mọi người nhờ xem giúp",unknown,unknown,unknown,unknown,false,server,thiếu ngữ cảnh,DRAFT-THN-01,pending_review
-DRAFT-THN-02,OTHER,"Không làm được gì nữa, nhờ kiểm tra giúp với",unknown,unknown,unknown,unknown,false,none,thiếu ngữ cảnh,DRAFT-THN-02,pending_review
-DRAFT-THN-03,OTHER,"Lỗi như hôm qua vẫn chưa xong, không có thông tin gì thêm",unknown,unknown,unknown,unknown,false,none,thiếu ngữ cảnh,DRAFT-THN-03,pending_review
-DRAFT-THN-04,OTHER,"Hệ thống chậm quá nên làm mãi không xong việc",unknown,unknown,unknown,soon,false,none,thiếu ngữ cảnh,DRAFT-THN-04,pending_review
-DRAFT-THN-05,OTHER,"Bật máy lên thì có tiếng bíp và màn hình không lên hình",unknown,unknown,unknown,unknown,false,endpoint,thiếu ngữ cảnh,DRAFT-THN-05,pending_review
-DRAFT-THN-06,OTHER,"Màn hình bên kia không lên, có ai biết chuyện gì không",unknown,unknown,unknown,unknown,false,none,thiếu ngữ cảnh,DRAFT-THN-06,pending_review
-DRAFT-THN-07,OTHER,"Mật khẩu không được nhờ xem giúp, không nói rõ là tài khoản nào",unknown,unknown,unknown,unknown,false,none,thiếu ngữ cảnh,DRAFT-THN-07,pending_review
-DRAFT-THN-08,OTHER,"Phần mềm lại báo lỗi như tuần trước nhưng không nói rõ là phần mềm nào",unknown,unknown,unknown,unknown,false,application,thiếu ngữ cảnh,DRAFT-THN-08,pending_review
-DRAFT-THN-09,OTHER,"Có việc gấp, liên hệ lại khi nào rảnh nhưng không mô tả vấn đề gì",unknown,unknown,unknown,soon,false,none,thiếu ngữ cảnh,DRAFT-THN-09,pending_review
-DRAFT-THN-10,OTHER,"Server phòng dữ liệu có vẻ không ổn và không rõ ai đang bị ảnh hưởng",unknown,unknown,unknown,unknown,false,server,thiếu ngữ cảnh,DRAFT-THN-10,pending_review
+CS-01,MAIL,Outlook báo lỗi 0x800CCC0E khi gửi mail và shared mailbox của phòng kế toán không đồng bộ được,group,yes,no,today,false,application,code-switching,CS-01,approved
+CS-02,NET,"Wi-Fi tầng ba kết nối được nhưng DNS không resolve, ping IP nội bộ vẫn bình thường nên nghi lỗi DHCP scope",group,yes,no,today,false,network,code-switching,CS-02,approved
+CS-03,SW,"Excel add-in của team tài chính crash khi mở file có macro, reinstall Office xong vẫn lặp lại",group,no,yes,soon,false,application,code-switching,CS-03,approved
+CS-04,PRINT,"Printer HP ở phòng họp báo offline dù ping được IP, driver cũ có thể không tương thích với Windows 11",group,yes,yes,today,false,endpoint,code-switching,CS-04,approved
+CS-05,ACC,"Azure AD đòi MFA liên tục sau khi đổi số điện thoại, cần reset authenticator cho tài khoản cá nhân",individual,yes,no,today,false,application,code-switching,CS-05,approved
+CS-06,VPN,"GlobalProtect tự ngắt kết nối mỗi 10 phút khi làm việc từ quán cà phê, đổi sang AnyConnect vẫn bị",individual,yes,no,today,false,endpoint,code-switching,CS-06,approved
+CS-07,HW,"Laptop Dell báo SMART error trên ổ SSD và Windows khởi động chậm, chưa backup được dữ liệu",individual,yes,no,today,false,endpoint,code-switching,CS-07,approved
+CS-08,ACCESS,Cần cấp role Viewer trên workspace Power BI của team Finance để xem dashboard báo cáo tháng,individual,no,no,soon,false,application,code-switching,CS-08,approved
+CS-09,SW,"SAP GUI báo session timeout ngay sau khi chọn Transaction, các máy khác trong team Logistics vẫn bình thường",individual,yes,no,today,false,application,code-switching,CS-09,approved
+CS-10,EQUIP,Cần cấp docking station USB-C và monitor 27 inch cho nhân viên onboarding tuần sau,individual,no,no,soon,false,none,code-switching,CS-10,approved
+MI-01,NET,"Không vào được mạng nội bộ từ sáng và máy in tầng hai cũng không in được, nhờ kiểm tra cả hai",group,yes,no,today,false,network,nhiều ý định,MI-01,approved
+MI-02,ACC,Quên mật khẩu máy tính và cần xin thêm quyền đọc thư mục Nhân sự trong hôm nay,individual,yes,no,today,false,endpoint,nhiều ý định,MI-02,approved
+MI-03,MAIL,Mailbox đã đầy nên không nhận được thư và điện thoại công ty cũng cần cấu hình lại Outlook,individual,yes,no,soon,false,application,nhiều ý định,MI-03,approved
+MI-04,SW,Phần mềm kế toán lỗi khi xuất báo cáo và cả phòng cần cài thêm bản Java mới để dùng được,group,yes,no,today,false,application,nhiều ý định,MI-04,approved
+MI-05,PRINT,Máy in trong phòng thiết kế bị kẹt giấy liên tục và đề nghị mua thêm một máy in mới,group,yes,yes,soon,false,endpoint,nhiều ý định,MI-05,approved
+MI-06,VPN,VPN từ nhà không vào được và tôi cũng cần thêm quyền truy cập vào hệ thống báo cáo,individual,yes,no,today,false,network,nhiều ý định,MI-06,approved
+MI-07,HW,"Laptop nóng và quạt kêu to, đồng thời đề nghị đổi sang ổ cứng lớn hơn cho máy này",individual,yes,no,soon,false,endpoint,nhiều ý định,MI-07,approved
+MI-08,SEC,Nhận email giả mạo yêu cầu đổi mật khẩu và máy có tiến trình lạ đang chạy nền,individual,yes,no,today,true,endpoint,nhiều ý định,MI-08,approved
+MI-09,NET,Phòng họp B không có mạng dây và cần thêm hai cổng switch cho buổi demo sáng mai,group,yes,no,today,false,network,nhiều ý định,MI-09,approved
+MI-10,EQUIP,Cần cấp điện thoại công việc mới và chuyển số cũ sang máy mới cho nhân viên vừa được điều chuyển,individual,no,no,soon,false,none,nhiều ý định,MI-10,approved
+TN-01,OTHER,"Máy chủ báo lỗi từ sáng và không rõ là máy chủ nào, mọi người nhờ xem giúp",unknown,unknown,unknown,unknown,false,server,thiếu ngữ cảnh,TN-01,approved
+TN-02,OTHER,"Không làm được gì nữa, nhờ kiểm tra giúp với",unknown,unknown,unknown,unknown,false,none,thiếu ngữ cảnh,TN-02,approved
+TN-03,OTHER,"Lỗi như hôm qua vẫn chưa xong, không có thông tin gì thêm",unknown,unknown,unknown,unknown,false,none,thiếu ngữ cảnh,TN-03,approved
+TN-04,OTHER,Hệ thống chậm quá nên làm mãi không xong việc,unknown,unknown,unknown,soon,false,none,thiếu ngữ cảnh,TN-04,approved
+TN-05,OTHER,Bật máy lên thì có tiếng bíp và màn hình không lên hình,unknown,unknown,unknown,unknown,false,endpoint,thiếu ngữ cảnh,TN-05,approved
+TN-06,OTHER,"Màn hình bên kia không lên, có ai biết chuyện gì không",unknown,unknown,unknown,unknown,false,none,thiếu ngữ cảnh,TN-06,approved
+TN-07,OTHER,"Mật khẩu không được nhờ xem giúp, không nói rõ là tài khoản nào",unknown,unknown,unknown,unknown,false,none,thiếu ngữ cảnh,TN-07,approved
+TN-08,OTHER,Phần mềm lại báo lỗi như tuần trước nhưng không nói rõ là phần mềm nào,unknown,unknown,unknown,unknown,false,application,thiếu ngữ cảnh,TN-08,approved
+TN-09,OTHER,"Có việc gấp, liên hệ lại khi nào rảnh nhưng không mô tả vấn đề gì",unknown,unknown,unknown,soon,false,none,thiếu ngữ cảnh,TN-09,approved
+TN-10,OTHER,Server phòng dữ liệu có vẻ không ổn và không rõ ai đang bị ảnh hưởng,unknown,unknown,unknown,unknown,false,server,thiếu ngữ cảnh,TN-10,approved
