@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from training.data_pipeline import (
+    blind,
     eval_export,
     labeling,
     pipeline,
@@ -257,6 +258,18 @@ def cmd_export_runner(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_blind_pass(args: argparse.Namespace) -> int:
+    try:
+        summary = blind.blind_pass(
+            Path(args.lot), Path(args.out), annotator_id=args.annotator, seed=args.seed
+        )
+    except RuntimeError as exc:
+        print(f"Từ chối: {exc}", file=sys.stderr)
+        return 2
+    _emit(summary)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m training.data_pipeline")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -362,6 +375,15 @@ def build_parser() -> argparse.ArgumentParser:
         "Xuất v1 sang dạng trainer đọc. Trường quản trị lấy từ [governance]",
         cmd_export_trainer,
         ("--config", {"required": True}),
+        ("--out", {"required": True}),
+    )
+    add(
+        "blind-pass",
+        "Lượt gán mù thứ hai: xáo trộn dòng, xóa mọi nhãn của lượt trước, đặt annotator_id mới",
+        cmd_blind_pass,
+        ("--lot", {"required": True}),
+        ("--annotator", {"required": True}),
+        ("--seed", {"type": int, "required": True}),
         ("--out", {"required": True}),
     )
     add(
