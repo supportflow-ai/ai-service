@@ -175,7 +175,10 @@ Tệp `evaluation/sample-classification.jsonl` (11 dòng) dùng khóa `goldCateg
 
 ## 9. Ánh xạ sang định dạng runner (`evaluation/DATASET.md`)
 
-Runner đọc JSONL với các trường `id`, `title`, `description`, `category`, `impact`, `urgency`, `split`. Schema mới khác tên trường. Bộ chuyển đổi chưa viết. Việc này thuộc khi xuất gold, sau khi có gold.
+Runner đọc JSONL với các trường `id`, `title`, `description`, `category`, `impact`, `urgency`, `split`. Schema mới khác tên trường.
+
+- Trainer (`training/classifier/train.py`) đã dùng cùng tên trường này. Bộ chuyển đổi là `export-trainer` (`training/data_pipeline/trainer_export.py`, bước 16 của runbook). Trường quản trị của MANIFEST lấy từ `[governance]`, và lệnh từ chối nếu thiếu.
+- Runner (`evaluation/run_classification.py`) cho gold: bộ chuyển đổi chưa viết, thuộc khi xuất gold sau khi có gold.
 
 | Schema mới | Runner |
 | --- | --- |

@@ -21,6 +21,7 @@ Chạy từ gốc `ai-service`, trong venv Python 3.12 có `pip install -r requi
 | 13 | `python -m training.data_pipeline make-variants --config <cấu hình> --adjudicated data/processed/labels/adjudicated.jsonl` | `data/processed/synthetic.jsonl` | Chỉ từ bản đã gộp nhãn |
 | 14 | `python -m training.data_pipeline split --config <cấu hình> --report-md docs/data/data_quality_report.md` | `data/processed/splits/` (assignment, gate.json), báo cáo Markdown | Chia tập theo nhóm, kiểm tái lập, chạy cổng |
 | 15 | `python -m training.data_pipeline freeze --config <cấu hình>` | `data/v1/` và `MANIFEST.json` | Chỉ khi cổng PASS. Nếu không, thoát mã 2 |
+| 16 | `python -m training.data_pipeline export-trainer --config <cấu hình> --out data/trainer/v1` | `data/trainer/v1/*.jsonl` và `MANIFEST.json` theo dạng trainer đọc | Chạy sau bước 15. Trường quản trị lấy từ `[governance]` trong cấu hình. Thiếu trường nào thì thoát mã 2 và không ghi file |
 
 Ghi chú: `split` chạy cổng sau mỗi lần. Báo cáo cổng nằm ở `docs/data/data_quality_report.md` (tạo tự động, không sửa tay). Bước 15 từ chối khi cổng chưa PASS.
 
@@ -112,7 +113,7 @@ Gold = 565–620 phiếu, không cần bất đồng. Đây là kịch bản đ�
 
 ### 4.3 Theo người viết và thẻ
 
-Số người viết phụ thuộc số phiếu mỗi người viết. Số phiếu mỗi thẻ = tổng phiếu / 88 thẻ (mỗi thẻ có ít nhất 2 người viết theo `assign-cards`).
+Số người viết phụ thuộc số phiếu mỗi người viết. Số phiếu mỗi thẻ = tổng phiếu / 118 thẻ (88 thẻ nền và 30 thẻ challenge). `assign-cards` phân mọi thẻ trong CSV, mỗi thẻ ít nhất 2 người viết.
 
 | Số phiếu mỗi người viết | Kịch bản B (1.065–1.170 phiếu) | Kịch bản A với `d` = 30% (2.384–2.617 phiếu) |
 | --- | --- | --- |
@@ -120,7 +121,7 @@ Số người viết phụ thuộc số phiếu mỗi người viết. Số phi�
 | 20 | 54–59 người | 120–131 người |
 | 40 | 27–30 người | 60–66 người |
 
-Phiếu mỗi thẻ: kịch bản B 12–13; kịch bản A (`d` = 30%) 27–30.
+Phiếu mỗi thẻ (118 thẻ): kịch bản B 9–10; kịch bản A (`d` = 30%) 20–22.
 
 Nhóm không giả định số người viết. Con số trên chỉ để lập kế hoạch.
 
@@ -139,10 +140,10 @@ Những quyết định nhóm cần làm trước khi cổng PASS được:
 3. Ngưỡng tỷ lệ người viết trong tập đánh giá (`writer_share_max`).
 4. Mức calibration theo Category. Nếu chưa định mức, cổng ghi WARN và không chặn. Khi calibration nhỏ, lượt ML dùng GroupKFold out-of-fold.
 4b. Chính sách gold (`gold_policy`): kịch bản A hoặc B. Nếu B, tỷ lệ kiểm mẫu (`agreement_audit_rate`).
-5. Duyệt 88 thẻ do agent soạn, hoặc thay bằng thẻ của nhóm.
+5. Duyệt 118 thẻ do agent soạn (88 thẻ nền và 30 thẻ challenge), hoặc thay bằng thẻ của nhóm.
 6. Văn bản biểu mẫu đồng ý.
 7. Đủ người viết và phiếu (mục 4).
-8. Nhóm challenge: 3 nhóm (Gần nhau, Nhạy cảm, Prompt injection) chưa có thẻ.
+8. Thẻ challenge: đã có 30 thẻ cho Gần nhau, Nhạy cảm, Prompt injection (mỗi nhóm 10). Code-switching, Nhiều ý định, Thiếu ngữ cảnh chỉ có 3–4 thẻ nền, cần duyệt đa dạng trước khi chốt.
 
 ## 6. Giới hạn đã biết
 
@@ -150,5 +151,5 @@ Những quyết định nhóm cần làm trước khi cổng PASS được:
 - Bộ nhận diện ngôn ngữ (langdetect) đồng thuận 97% với tham chiếu trên phần phủ, nhưng độ chính xác thật CHƯA ĐO. Không dùng để quyết định dịch.
 - Khử trùng lặp là O(n²) trên 3-gram. Đo: khoảng 10 giây cho 2.229 dòng. Không mở rộng cho hàng trăm nghìn dòng mà không đo lại.
 - `run` không gán split. Split là bước `split`, và mỗi lần chạy `split` ghi đè phân công (đã kiểm tái lập bằng fingerprint).
-- Thẻ challenge: `variation_focus` chỉ ánh xạ 4 nhóm. Ba nhóm còn lại chưa có thẻ.
-- Python 3.12 là phiên bản chuẩn của CI. Pipeline được kiểm trên 3.12.16 trên máy cục bộ. Chưa chạy CI trên GitHub.
+- Thẻ challenge: `FOCUS_TO_CHALLENGE` (`split.py`) ánh xạ đủ 7 nhóm. Ba nhóm Code-switching, Nhiều ý định, Thiếu ngữ cảnh chỉ có 3–4 thẻ nên đa dạng thấp.
+- Python 3.12 là phiên bản chuẩn của CI. Kiểm lại ngày 2026-11-28 trên 3.12.16 (`.venv312`): `pytest tests/data` 199 passed; toàn bộ pytest 371 passed; `ruff check .` đạt. Chưa chạy CI trên GitHub.
