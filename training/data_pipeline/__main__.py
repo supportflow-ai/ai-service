@@ -12,7 +12,15 @@ from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
-from training.data_pipeline import labeling, pipeline, sources, stats, trainer_export, writers
+from training.data_pipeline import (
+    eval_export,
+    labeling,
+    pipeline,
+    sources,
+    stats,
+    trainer_export,
+    writers,
+)
 from training.data_pipeline.store import read_csv, read_jsonl, write_csv, write_jsonl
 
 
@@ -237,6 +245,18 @@ def cmd_export_trainer(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_export_runner(args: argparse.Namespace) -> int:
+    config = pipeline.load_config(Path(args.config))
+    splits = tuple(part.strip() for part in args.splits.split(",") if part.strip())
+    try:
+        manifest = eval_export.export_for_runner(config.work_dir / "v1", Path(args.out), splits)
+    except RuntimeError as exc:
+        print(f"Từ chối: {exc}", file=sys.stderr)
+        return 2
+    _emit({"version": manifest["version"], "splits": manifest["splits"]})
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m training.data_pipeline")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -343,6 +363,14 @@ def build_parser() -> argparse.ArgumentParser:
         cmd_export_trainer,
         ("--config", {"required": True}),
         ("--out", {"required": True}),
+    )
+    add(
+        "export-runner",
+        "Xuất v1 sang JSONL cho runner đánh giá. Tập test bị niêm phong, không đọc",
+        cmd_export_runner,
+        ("--config", {"required": True}),
+        ("--out", {"required": True}),
+        ("--splits", {"default": "validation,challenge"}),
     )
     add(
         "pii-queue",
