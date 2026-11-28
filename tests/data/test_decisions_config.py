@@ -47,12 +47,16 @@ def test_decisions_config_keeps_the_identity_caveat_visible():
 def test_source_label_is_not_surveyed_for_single_author_data():
     data = tomllib.loads(CONFIG.read_text(encoding="utf-8"))
     assert "Không phải khảo sát nhiều người" in data["governance"]["source"]
-    assert "chưa chốt" in data["decisions"]["D15_source_label"]
+    assert "single_author_pilot" in data["decisions"]["D15_source_label"]
+    assert "CONSENT-2026-01-SA" in data["decisions"]["D15_source_label"]
 
 
-def test_consent_form_is_official_and_nobody_has_signed():
+def test_consent_form_has_two_codes_with_their_own_scope_and_no_signature():
     text = CONSENT.read_text(encoding="utf-8")
-    assert "CONSENT-2026-01" in text
-    assert "Chưa có người viết nào ký" in text
-    assert "Phiếu do một người viết cả hai lượt không thuộc phạm vi này" in text
+    assert "CONSENT-2026-01" in text and "CONSENT-2026-01-SA" in text
+    assert "`surveyed`" in text and "`single_author_pilot`" in text
+    assert "chỉ được dùng cho tập `train`" in text
+    assert "Chữ ký: ____" in text
+    assert text.count("Chữ ký: ____") == 2  # hai dòng chữ ký, cả hai để trống
+    assert "Trạng thái: chưa có chữ ký nào" in text
     assert "BẢN NHÁP" not in text

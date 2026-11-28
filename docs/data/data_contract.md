@@ -20,7 +20,7 @@ Hợp đồng này là dữ liệu nội bộ của AI Service. Không thay đ�
 | --- | --- | --- | --- |
 | `ticket_id` | chuỗi | không | không rỗng; ID giả |
 | `created_at` | thời điểm | không | UTC, offset 0. Với nguồn công khai là thời điểm lấy dữ liệu |
-| `source` | enum | không | `real`, `surveyed`, `public_translated`, `synthetic` |
+| `source` | enum | không | `real`, `surveyed`, `public_translated`, `synthetic`, `single_author_pilot` |
 | `text_title` | chuỗi | không | không rỗng; đã che PII |
 | `text_description` | chuỗi | không | không rỗng; đã che PII, giữ dấu |
 | `text_normalized` | chuỗi | không | tạo bằng `ml/text.normalize` (NFKC, casefold). Cùng hàm với suy luận |
@@ -103,7 +103,7 @@ Tín hiệu là bằng chứng hiển thị cho Agent, không phải quyết đ�
 
 Lỗi làm bản ghi không hợp lệ (`label_errors`):
 
-1. `source` là `synthetic` hoặc `public_translated` thì `split` phải là `train`.
+1. `source` là `synthetic`, `public_translated` hoặc `single_author_pilot` thì `split` phải là `train`. `single_author_pilot` không bao giờ vào `validation`, `test`, `challenge` (D15, phương án b).
 2. `synthetic` phải có `parent_id`. `public_translated` phải có `text_original` và `bilingual_link_id`.
 3. `split` thuộc `validation`, `calibration`, `test`, `challenge` thì `label_status` phải là `gold`.
 4. Draft không có `resolution`.

@@ -1,4 +1,4 @@
-# Điều kiện PASS của cổng chất lượng (18 kiểm tra)
+# Điều kiện PASS của cổng chất lượng (19 kiểm tra)
 
 Nguồn: `training/data_pipeline/quality.py`, hàm `run_gate`. Ngưỡng cố định: `training/data_pipeline/split.py` (`TARGETS`, `CHALLENGE_TARGET`, `CHALLENGE_GROUPS`). Ngưỡng do nhóm đặt: `[gates]` trong cấu hình. Tài liệu này mô tả đúng code hiện tại. Nếu code đổi, sửa tài liệu theo code.
 
@@ -10,7 +10,7 @@ Nguồn: `training/data_pipeline/quality.py`, hàm `run_gate`. Ngưỡng cố đ
 - Kiểm tra 18 (manifest) không tính vào tổng thể. Nó chỉ có sau `freeze`.
 - `BLOCKED` nghĩa là thiếu dữ liệu hoặc chờ quyết định của nhóm, không phải lỗi dữ liệu.
 
-## Bảng 18 kiểm tra
+## Bảng 19 kiểm tra (18 kiểm tra và kiểm tra 6b)
 
 | # | id | Kiểm tra | PASS khi | BLOCKED khi | FAIL khi |
 | --- | --- | --- | --- | --- | --- |
@@ -20,6 +20,7 @@ Nguồn: `training/data_pipeline/quality.py`, hàm `run_gate`. Ngưỡng cố đ
 | 4 | `group_leakage` | Không rò rỉ nhóm | Mỗi `split_group_id` nằm đúng một tập | Chưa có phân công tập | Có nhóm nằm ở nhiều tập |
 | 5 | `eval_composition` | Thành phần tập đánh giá | Mọi dòng ở `validation`, `test`, `challenge` có `source` là `real` hoặc `surveyed`, và `label_status` là `gold` | Tập đánh giá trống | Có dòng sai nguồn hoặc không phải gold |
 | 6 | `synthetic_isolation` | Tổng hợp không rò vào đánh giá | `source = synthetic` chỉ ở `train`, và không có cha ở tập đánh giá | Chưa có phân công tập | Có vi phạm |
+| 6b | `single_author_isolation` | Nguồn tự viết chỉ ở train | `source = single_author_pilot` chỉ ở `train` (D15, phương án b) | Chưa có phân công tập | Có dòng ở tập khác `train` |
 | 7 | `gold_evidence` | Gold có bằng chứng | Mỗi gold có `resolution = adjudicated`, hoặc (kịch bản B) `resolution = agreement` kèm `audit_batch_id` | Chưa có gold | Có gold thiếu bằng chứng |
 | 8 | `cross_split_duplicates` | Không trùng gần giữa các tập | Không có cặp đánh giá–train có cosine ≥ 0,95 | Thiếu dữ liệu train hoặc đánh giá | Có cặp ≥ 0,95 |
 | 9 | `min_per_category` | Đủ mẫu tối thiểu theo Category | Mỗi Category: `train` ≥ 50, `validation` ≥ 15, `test` ≥ 30. Không tính `source = synthetic` | Chưa có phân công, hoặc thiếu mẫu ở bất kỳ tập nào | Không có. Thiếu mẫu là BLOCKED |

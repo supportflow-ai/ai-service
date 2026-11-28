@@ -21,6 +21,8 @@ Mẫu file đầu vào nằm trong `training/data_pipeline/templates/input/` (ch
 - [ ] Không đưa thông tin cá nhân thật: họ tên, email, số điện thoại, mã nhân viên, địa chỉ, số thiết bị hoặc tài khoản thật.
 - [ ] `writer_id` đúng dạng `W-` và 2 đến 12 ký tự chữ hoặc số. Code kiểm bằng `WRITER_ID_RE`.
 - [ ] `consent_form` là mã biểu mẫu đã duyệt và không rỗng.
+- [ ] `source_kind` và `consent_form` khớp đúng cặp: `surveyed` đi với `CONSENT-2026-01`, `single_author_pilot` đi với `CONSENT-2026-01-SA`. Dòng lệch cặp hoặc giá trị lạ bị từ chối.
+- [ ] Phiếu `single_author_pilot` chỉ vào tập `train`. Pipeline chặn ở schema, phân tập, kiểm tra 6b, và các bước xuất.
 - [ ] `consent_confirmed = yes` chỉ khi người viết đã đồng ý thật. Code loại mọi dòng khác `yes`.
 - [ ] `contains_personal_info` không được là `yes`. Phiếu có thông tin cá nhân bị loại.
 
@@ -72,10 +74,10 @@ Chỉ cho ca mà A và B bất đồng trên ít nhất một trục.
 
 ## 7. Cổng chất lượng và đóng băng
 
-Chạy theo thứ tự trong runbook. Điều kiện chi tiết của 18 kiểm tra nằm trong [quality_gate_criteria.md](quality_gate_criteria.md).
+Chạy theo thứ tự trong runbook. Điều kiện chi tiết của 19 kiểm tra (18 kiểm tra và kiểm tra 6b) nằm trong [quality_gate_criteria.md](quality_gate_criteria.md).
 
 - [ ] `split` xong, báo cáo `data_quality_report.md` được tạo tự động. Không sửa tay.
-- [ ] Đọc đủ 18 kiểm tra. Mọi kiểm tra BLOCKED phải có lý do là thiếu dữ liệu hoặc chờ quyết định, không phải lỗi dữ liệu.
+- [ ] Đọc đủ 19 kiểm tra. Mọi kiểm tra BLOCKED phải có lý do là thiếu dữ liệu hoặc chờ quyết định, không phải lỗi dữ liệu.
 - [ ] `freeze` chỉ chạy khi cổng PASS. Nếu không, lệnh thoát mã 2 và không ghi file.
 - [ ] Sau `freeze`, chạy `export-trainer` và `export-runner`. Tập `test` không được đưa vào `export-runner`, và lệnh này từ chối.
 - [ ] Chỉ mở tập `test` sau khi khóa ứng viên, preprocess, ngưỡng và tiêu chí. Trước đó chỉ đánh giá trên `validation` và `challenge`.
