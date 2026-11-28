@@ -12,13 +12,14 @@ from pathlib import Path
 
 from supportflow_ai.domain.classification import Category, Impact, Urgency
 from training.data_pipeline.quality import verify_manifest
+from training.data_pipeline.schema import TRAIN_ONLY_SOURCE_VALUES
 from training.data_pipeline.store import sha256_file
 
 DEFAULT_SPLITS = ("validation", "challenge")
 EVALUATION_SPLITS = frozenset({"validation", "challenge", "calibration"})
 SEALED_SPLITS = frozenset({"test"})
 EVAL_FILE = "v1_eval.jsonl"
-TRAIN_ONLY_SOURCES = frozenset({"synthetic", "public_translated"})
+TRAIN_ONLY_SOURCES = TRAIN_ONLY_SOURCE_VALUES
 
 # Tên trường của runner -> tên trường của schema v1.
 ROW_MAP = {

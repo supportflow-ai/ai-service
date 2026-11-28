@@ -76,7 +76,17 @@ WRITER_COLUMNS = [
     "consent_form",
     "consent_confirmed",
     "contains_personal_info",
+    "source_kind",
 ]
+# Cặp bắt buộc giữa nguồn và mã biểu mẫu đồng ý (D15, phương án b). Sai cặp thì từ chối dòng.
+CONSENT_FOR_SOURCE_KIND = {
+    "surveyed": "CONSENT-2026-01",
+    "single_author_pilot": "CONSENT-2026-01-SA",
+}
+LICENSE_FOR_SOURCE_KIND = {
+    "surveyed": "dữ liệu khảo sát nội bộ, theo biểu mẫu đồng ý",
+    "single_author_pilot": "dữ liệu tự viết pilot một người, theo biểu mẫu CONSENT-2026-01-SA",
+}
 
 
 @dataclass(frozen=True)
@@ -299,14 +309,14 @@ def _writer_record(index: int, row: dict[str, str], at: str) -> dict:
     return {
         "ticket_id": f"SV-{index:05d}",
         "created_at": at,
-        "source": "surveyed",
+        "source": row["source_kind"],
         "text_title": title.text,
         "text_description": desc.text,
         "text_normalized": compose_input(title.text, desc.text, max_chars=MAX_CHARS),
         "label_status": "draft",
         "guideline_version": "CAT-2026-01",
         "provenance": {
-            "license": "dữ liệu khảo sát nội bộ, theo biểu mẫu đồng ý",
+            "license": LICENSE_FOR_SOURCE_KIND[row["source_kind"]],
             "consent": row["consent_form"],
             "source_revision": "writer-template-v1",
             "checksum": sha256_text(row["title"] + "\n" + row["description"]),
@@ -331,6 +341,10 @@ def import_writer_submissions(
         reason = None
         if row["consent_confirmed"] != "yes" or not row["consent_form"].strip():
             reason = "thiếu đồng ý hoặc biểu mẫu đồng ý"
+        elif row["source_kind"] not in CONSENT_FOR_SOURCE_KIND:
+            reason = "source_kind không hợp lệ"
+        elif CONSENT_FOR_SOURCE_KIND[row["source_kind"]] != row["consent_form"].strip():
+            reason = "source_kind không khớp mã biểu mẫu đồng ý"
         elif row["contains_personal_info"] != "no":
             reason = "người viết tự báo có thông tin cá nhân"
         elif not WRITER_ID_RE.match(row["writer_id"]):

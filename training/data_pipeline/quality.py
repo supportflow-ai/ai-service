@@ -32,6 +32,7 @@ from training.data_pipeline.writers import concentration_warnings
 SPLITS = ("train", "validation", "calibration", "test", "challenge")
 PASS, WARN, FAIL, BLOCKED = "PASS", "WARN", "FAIL", "BLOCKED"
 MANIFEST_CHECK = "manifest_checksum"
+SINGLE_AUTHOR = "single_author_pilot"  # D15, phương án b
 CSV_COLUMNS = [
     "ticket_id",
     "split",
@@ -94,6 +95,21 @@ def _count(records: list[dict], key: str) -> dict[str, int]:
         value = str(record.get(key) or "(trống)")
         out[value] = out.get(value, 0) + 1
     return dict(sorted(out.items()))
+
+
+def _single_author_check(split_records: list[dict]) -> dict:
+    """Kiểm tra 6b: nguồn single_author_pilot chỉ được ở train (D15, phương án b)."""
+    name = "Nguồn tự viết chỉ ở train"
+    if not split_records:
+        return _check("single_author_isolation", name, BLOCKED, "Chưa có phân công tập.")
+    bad = [
+        r["ticket_id"]
+        for r in split_records
+        if r["source"] == SINGLE_AUTHOR and r["split"] != "train"
+    ]
+    return _check(
+        "single_author_isolation", name, FAIL if bad else PASS, f"{len(bad)} vi phạm."
+    )
 
 
 def run_gate(
@@ -247,6 +263,8 @@ def run_gate(
             )
         )
 
+    # 6b. single_author_pilot chỉ ở train (D15, phương án b).
+    checks.append(_single_author_check(split_records))
     # 7. Gold có bằng chứng: phân xử, hoặc (kịch bản B) lô kiểm mẫu đã chấp nhận.
     gold = [r for r in split_records if r["label_status"] == "gold"]
     bad_gold = [

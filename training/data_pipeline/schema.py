@@ -27,6 +27,7 @@ class Source(StrEnum):
     SURVEYED = "surveyed"
     PUBLIC_TRANSLATED = "public_translated"
     SYNTHETIC = "synthetic"
+    SINGLE_AUTHOR_PILOT = "single_author_pilot"
 
 
 class LabelStatus(StrEnum):
@@ -101,6 +102,11 @@ AXES: tuple[str, ...] = ("category", "impact", "urgency")
 CATEGORY_CODES: tuple[str, ...] = tuple(item.value for item in Category)
 EVALUATION_SPLITS = frozenset({Split.VALIDATION, Split.CALIBRATION, Split.TEST, Split.CHALLENGE})
 DERIVED_SOURCES = frozenset({Source.SYNTHETIC, Source.PUBLIC_TRANSLATED})
+# Nguồn chỉ được ở split train (D15, phương án b). So sánh chuỗi với bản ghi thô.
+TRAIN_ONLY_SOURCES = frozenset(
+    {Source.SYNTHETIC, Source.PUBLIC_TRANSLATED, Source.SINGLE_AUTHOR_PILOT}
+)
+TRAIN_ONLY_SOURCE_VALUES = frozenset(source.value for source in TRAIN_ONLY_SOURCES)
 # Quyết định ngày 2026-11-20: gold chưa cho phép cho ca hai người gán trùng nhau
 # (resolution=agreement).
 # Chỉ đổi khi nhóm có quyết định bằng văn bản.
@@ -221,8 +227,10 @@ def label_errors(
     errors: list[str] = []
     flags = set(record.flags)
 
-    if record.source in DERIVED_SOURCES and record.split is not Split.TRAIN:
-        errors.append("source synthetic/public_translated chỉ được ở split train")
+    if record.source in TRAIN_ONLY_SOURCES and record.split is not Split.TRAIN:
+        errors.append(
+            "source synthetic/public_translated/single_author_pilot chỉ được ở split train"
+        )
     if record.source is Source.SYNTHETIC and not record.parent_id:
         errors.append("synthetic cần parent_id")
     if record.source is Source.PUBLIC_TRANSLATED and not (

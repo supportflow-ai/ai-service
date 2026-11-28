@@ -4,8 +4,8 @@ Quy tắc:
 - Không chia ngẫu nhiên từng dòng. Cả nhóm (thẻ hoặc cụm gần trùng) nằm cùng một tập.
 - Tập đánh giá (validation, calibration, test, challenge) chỉ nhận gold từ nguồn thật hoặc khảo
   sát, cùng Category trong nhóm, và mọi thành viên có nhãn gold.
-- `public_translated` và `synthetic` không bao giờ vào tập đánh giá. Biến thể của cha thuộc tập
-  đánh giá bị loại và ghi lý do.
+- `public_translated`, `synthetic` và `single_author_pilot` không bao giờ vào tập đánh giá (D15).
+  Biến thể của cha thuộc tập đánh giá bị loại và ghi lý do.
 - Thứ tự xử lý nhóm theo hash(seed, nhóm), không theo thứ tự đầu vào.
 - Các mục tiêu số lượng là ESTIMATE của nhóm (prompt mục 9). Chỉ dùng để đánh giá thiếu hụt, không
   dùng để tự sinh dữ liệu.
@@ -16,7 +16,7 @@ from __future__ import annotations
 import hashlib
 from collections import defaultdict
 
-from training.data_pipeline.schema import CATEGORY_CODES
+from training.data_pipeline.schema import CATEGORY_CODES, TRAIN_ONLY_SOURCE_VALUES
 
 # Mục tiêu tối thiểu theo Category (prompt mục 9, ESTIMATE). Validation: 15–20; dùng 15 làm tối
 # thiểu.
@@ -122,6 +122,8 @@ def assign_splits(
         target = _eval_target(humans, card_focus, remaining, challenge_remaining)
         if target is not None:
             split, key, count = target
+            if any(r["source"] in TRAIN_ONLY_SOURCE_VALUES for r in humans):
+                raise ValueError("nguồn chỉ được ở train nhưng bị gán vào tập đánh giá")
             if split == "challenge":
                 challenge_remaining[key] -= count
             else:

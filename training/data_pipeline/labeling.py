@@ -22,7 +22,9 @@ from pathlib import Path
 from training.data_pipeline.schema import AXES, CATEGORY_CODES, Resolution, TicketRecord
 from training.data_pipeline.store import read_csv
 
-ANNOTATABLE_SOURCES = frozenset({"real", "surveyed", "public_translated"})
+ANNOTATABLE_SOURCES = frozenset(
+    {"real", "surveyed", "public_translated", "single_author_pilot"}
+)
 INFRA_VALUES = frozenset({"server", "network", "application", "endpoint", "none"})
 ALLOWED_FLAGS = frozenset({"needs-context", "skip", "multi-intent"})
 EXCLUDING_FLAGS = frozenset({"needs-context", "skip"})

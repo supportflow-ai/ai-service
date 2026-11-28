@@ -11,6 +11,7 @@ import tomllib
 from pathlib import Path
 
 from training.data_pipeline.quality import verify_manifest
+from training.data_pipeline.schema import TRAIN_ONLY_SOURCE_VALUES
 from training.data_pipeline.store import sha256_file
 
 # Nhóm khai báo các trường này (D7, D12). `version` và `guidelineVersion` lấy từ v1.
@@ -54,8 +55,10 @@ def export_for_trainer(v1_dir: Path, out_dir: Path, governance: dict[str, str]) 
     files: dict[str, dict] = {}
     for src in sorted(v1_dir.glob("*.jsonl")):
         lines = []
-        for line in src.read_text(encoding="utf-8").splitlines():
+        for number, line in enumerate(src.read_text(encoding="utf-8").splitlines(), start=1):
             row = json.loads(line)
+            if row["source"] in TRAIN_ONLY_SOURCE_VALUES and row["split"] != "train":
+                raise RuntimeError(f"{src.name}:{number}: nguồn {row['source']} chỉ ở train")
             mapped = {
                 dst: (row.get(name) or None) if dst in OPTIONAL_FIELDS else row[name]
                 for dst, name in ROW_MAP.items()
