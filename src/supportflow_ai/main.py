@@ -7,6 +7,7 @@ from supportflow_ai.api.middleware import LimitRequestBodyMiddleware
 from supportflow_ai.api.routes.classification import router as classification_router
 from supportflow_ai.api.routes.health import router as health_router
 from supportflow_ai.api.routes.knowledge import router as knowledge_router
+from supportflow_ai.api.routes.rag import router as rag_router
 from supportflow_ai.application.classification.service import ClassifyTicket
 from supportflow_ai.application.embedding.index import PrepareKnowledgeIndex
 from supportflow_ai.bootstrap import build_classifier, build_knowledge_index_preparer
@@ -40,6 +41,7 @@ def create_app(
     app.include_router(health_router)
     app.include_router(classification_router)
     app.include_router(knowledge_router)
+    app.include_router(rag_router)
     return app
 
 
