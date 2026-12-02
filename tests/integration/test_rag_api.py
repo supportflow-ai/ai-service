@@ -79,6 +79,51 @@ def test_embeddings_query_requires_auth_and_returns_503_when_noop() -> None:
     unauth = client.post("/v1/embeddings:query", json=payload)
     assert unauth.status_code == 401
 
-    res = client.post("/v1/embeddings:query", headers={"Authorization": f"Bearer {_TOKEN}"}, json=payload)
+    res = client.post(
+        "/v1/embeddings:query",
+        headers={"Authorization": f"Bearer {_TOKEN}"},
+        json=payload,
+    )
     assert res.status_code == 503
     assert res.json()["detail"]["code"] == "embedding_provider_unavailable"
+
+
+class _FakeEmbedder:
+    model_name = "fake-e5"
+    ready = True
+
+    def embed_many(self, texts: list[str]) -> list[list[float]]:
+        if any(len(t) > 50 for t in texts):
+            raise ValueError("embedding_input_too_long")
+        return [[0.5, 0.5, 0.5] for _ in texts]
+
+
+class _FakePreparer:
+    def __init__(self) -> None:
+        self.embedder = _FakeEmbedder()
+
+
+def test_embeddings_query_uses_embed_many_and_validates_length() -> None:
+    app = create_app(
+        Settings(environment="test", service_token=_TOKEN, classifier_provider="rule"),
+        index_preparer=_FakePreparer(),  # type: ignore[arg-type]
+    )
+    client = TestClient(app)
+    headers = {"Authorization": f"Bearer {_TOKEN}"}
+
+    ok = client.post(
+        "/v1/embeddings:query",
+        headers=headers,
+        json={"requestId": str(uuid.uuid4()), "text": "VPN timeout", "profileId": "default"},
+    )
+    assert ok.status_code == 200
+    assert ok.json()["dimensions"] == 3
+    assert ok.json()["vector"] == [0.5, 0.5, 0.5]
+
+    too_long = client.post(
+        "/v1/embeddings:query",
+        headers=headers,
+        json={"requestId": str(uuid.uuid4()), "text": "x" * 60, "profileId": "default"},
+    )
+    assert too_long.status_code == 400
+    assert too_long.json()["detail"]["code"] == "query_too_long"

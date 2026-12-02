@@ -49,7 +49,11 @@ class RagSynthesizeRequest(BaseModel):
     request_id: UUID = Field(alias="requestId")
     ticket_title: str = Field(alias="ticketTitle", min_length=1, max_length=300)
     ticket_description: str = Field(alias="ticketDescription", min_length=1, max_length=16_384)
-    retrieved_chunks: list[RetrievedChunk] = Field(alias="retrievedChunks", default_factory=list, max_length=10)
+    retrieved_chunks: list[RetrievedChunk] = Field(
+        alias="retrievedChunks",
+        default_factory=list,
+        max_length=10,
+    )
 
 
 class RagCitationResponse(BaseModel):
@@ -99,7 +103,10 @@ async def embed_query(payload: EmbeddingQueryRequest, request: Request) -> Embed
     if not query_text:
         raise HTTPException(400, detail={"code": "blank_query"})
 
-    vectors = await run_in_threadpool(embedder.embed, [f"query: {query_text}"])
+    try:
+        vectors = await run_in_threadpool(embedder.embed_many, [f"query: {query_text}"])
+    except ValueError as exc:
+        raise HTTPException(400, detail={"code": "query_too_long"}) from exc
     vector = list(vectors[0])
     return EmbeddingQueryResponse(
         requestId=payload.request_id,
@@ -136,7 +143,11 @@ async def synthesize_rag(payload: RagSynthesizeRequest) -> RagSynthesizeResponse
 
     top_score = qualified[0].score
     summary_lines = [
-        f"- {chunk.title}" + (f" ({chunk.section})" if chunk.section else "") + f": {chunk.snippet.strip()}"
+        (
+            f"- {chunk.title}"
+            + (f" ({chunk.section})" if chunk.section else "")
+            + f": {chunk.snippet.strip()}"
+        )
         for chunk in qualified
     ]
     answer = "Các hướng dẫn liên quan từ Kho tri thức:\n" + "\n".join(summary_lines)
