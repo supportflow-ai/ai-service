@@ -74,8 +74,11 @@ class BoundedInference:
         except TimeoutError:
             if task.cancel():
                 raise ProviderUnavailableError("classifier_busy") from None
-            # Đã bắt đầu chạy: suy luận ngắn, chờ xong thay vì bỏ kết quả.
-            return await waiter
+            # Đã bắt đầu chạy: chờ hoàn tất trong giới hạn cứng để tránh treo vô hạn.
+            try:
+                return await asyncio.wait_for(waiter, max(self._queue_timeout_s * 5.0, 15.0))
+            except TimeoutError:
+                raise ProviderUnavailableError("classifier_timeout") from None
         except asyncio.CancelledError:
             # Client ngắt kết nối: bỏ tác vụ nếu còn trong hàng chờ.
             task.cancel()

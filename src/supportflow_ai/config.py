@@ -50,7 +50,8 @@ class Settings(BaseSettings):
         self._validate_classifier()
         if self.auth_enabled:
             token = self.service_token.get_secret_value() if self.service_token else ""
-            if len(token) < 32 or token.casefold().strip() in _UNSAFE_TOKENS:
+            stripped = token.strip()
+            if token != stripped or len(stripped) < 32 or stripped.casefold() in _UNSAFE_TOKENS:
                 raise ValueError(
                     "Provide a non-placeholder service token at least 32 characters long."
                 )
