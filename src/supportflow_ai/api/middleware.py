@@ -18,14 +18,16 @@ class LimitRequestBodyMiddleware:
         self.max_bytes = max_bytes
 
     async def __call__(self, scope: dict[str, Any], receive: Callable, send: Callable) -> None:
-        limits = {
-            "/v1/ticket-classifications": self.max_bytes,
-            "/v1/knowledge-indexes:prepare": 1_048_576,
-        }
-        if scope["type"] != "http" or scope.get("path") not in limits:
+        if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        max_bytes = limits[scope["path"]]
+        route_limits = {
+            "/v1/ticket-classifications": self.max_bytes,
+            "/v1/knowledge-indexes:prepare": 1_048_576,
+            "/v1/rag:synthesize": 262_144,
+            "/v1/embeddings:query": 32_768,
+        }
+        max_bytes = route_limits.get(scope.get("path", ""), self.max_bytes)
 
         async def reject() -> None:
             response = JSONResponse(

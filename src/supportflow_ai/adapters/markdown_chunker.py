@@ -25,12 +25,15 @@ class DeterministicMarkdownChunker:
         self.tokenizer = tokenizer
         self.parser = MarkdownIt("commonmark").enable("table")
 
-    def embedding_text(self, title: str, chunk: str) -> str:
-        title = normalize(title)
-        offsets = self.tokenizer.offsets(title)
+    def _title_prefix(self, title: str) -> str:
+        normalized = normalize(title)
+        offsets = self.tokenizer.offsets(normalized)
         if len(offsets) > PROFILE.title_tokens:
-            title = title[:offsets[PROFILE.title_tokens - 1][1]]
-        return f"passage: {title}\n\n{chunk}"
+            normalized = normalized[:offsets[PROFILE.title_tokens - 1][1]]
+        return f"passage: {normalized}\n\n"
+
+    def embedding_text(self, title: str, chunk: str) -> str:
+        return f"{self._title_prefix(title)}{chunk}"
 
     def chunk(self, title: str, content: str) -> list[MarkdownChunk]:
         source = normalize(content)
@@ -58,12 +61,17 @@ class DeterministicMarkdownChunker:
                     headings.append((line_offsets[token.map[0]], tuple(h[1] for h in path)))
 
         chunks: list[MarkdownChunk] = []
+        title_prefix = self._title_prefix(title)
+        window_chars = max(PROFILE.chunk_tokens * 16, 4096)
         start = 0
         previous_end = 0
         while start < len(source) and source[start:].strip():
-            offsets = self.tokenizer.offsets(source[start:])
+            window = source[start : start + window_chars]
+            offsets = self.tokenizer.offsets(window)
             if not offsets:
                 raise InvalidIndexRequestError("unencodable_content")
+            if len(offsets) <= PROFILE.chunk_tokens and start + len(window) < len(source):
+                offsets = self.tokenizer.offsets(source[start:])
             token_end = start + offsets[min(PROFILE.chunk_tokens, len(offsets)) - 1][1]
             if len(offsets) <= PROFILE.chunk_tokens:
                 token_end = len(source)
@@ -71,10 +79,17 @@ class DeterministicMarkdownChunker:
             end = max(candidates, default=token_end)
             # Some tokenizers split a scalar into overlapping byte tokens. Use source slices,
             # then verify the actual complete model input rather than trusting token arithmetic.
-            while end > start and self.tokenizer.count(
-                self.embedding_text(title, source[start:end])
-            ) > PROFILE.max_input_tokens:
-                end -= 1
+            token_count = self.tokenizer.count(f"{title_prefix}{source[start:end]}")
+            if token_count > PROFILE.max_input_tokens:
+                lo, hi = start, end
+                while lo < hi:
+                    mid = (lo + hi + 1) // 2
+                    if self.tokenizer.count(f"{title_prefix}{source[start:mid]}") <= PROFILE.max_input_tokens:
+                        lo = mid
+                    else:
+                        hi = mid - 1
+                end = lo
+                token_count = self.tokenizer.count(f"{title_prefix}{source[start:end]}") if end > start else 0
             if end <= start:
                 raise InvalidIndexRequestError("input_budget_exhausted")
             text = source[start:end]
@@ -86,9 +101,7 @@ class DeterministicMarkdownChunker:
                 index=len(chunks), text=text, start_char=start, end_char=end,
                 start_line=bisect_right(line_offsets, start),
                 end_line=bisect_right(line_offsets, max(start, end - 1)),
-                heading_path=heading_path, token_count=self.tokenizer.count(
-                    self.embedding_text(title, text)
-                ),
+                heading_path=heading_path, token_count=token_count,
             ))
             if len(chunks) > MAX_CHUNKS:
                 raise InvalidIndexRequestError("too_many_chunks")

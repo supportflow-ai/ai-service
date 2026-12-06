@@ -3,10 +3,11 @@ from __future__ import annotations
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictFloat, field_validator
 from starlette.concurrency import run_in_threadpool
 
 from supportflow_ai.api.dependencies import authorize_service
+from supportflow_ai.domain.knowledge import PROFILE
 
 router = APIRouter(prefix="/v1", tags=["rag"])
 
@@ -36,11 +37,18 @@ class RetrievedChunk(BaseModel):
 
     article_id: UUID = Field(alias="articleId")
     title: str = Field(min_length=1, max_length=300)
-    section: str | None = None
+    section: str | None = Field(default=None, max_length=300)
     snippet: str = Field(min_length=1, max_length=4000)
-    score: float = Field(ge=0.0, le=1.0)
+    score: StrictFloat = Field(ge=0.0, le=1.0)
     version: int | None = Field(default=None, ge=1)
-    published_at: str | None = Field(default=None, alias="publishedAt")
+    published_at: str | None = Field(default=None, alias="publishedAt", max_length=64)
+
+    @field_validator("title", "snippet")
+    @classmethod
+    def _reject_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("must not be blank")
+        return value
 
 
 class RagSynthesizeRequest(BaseModel):
@@ -98,20 +106,28 @@ async def embed_query(payload: EmbeddingQueryRequest, request: Request) -> Embed
     preparer = request.app.state.prepare_knowledge_index
     if preparer is None:
         raise HTTPException(503, detail={"code": "embedding_provider_unavailable"})
+    if payload.profile_id != PROFILE.id:
+        raise HTTPException(400, detail={"code": "unsupported_embedding_profile"})
     embedder = preparer.embedder
     query_text = payload.text.strip()
     if not query_text:
         raise HTTPException(400, detail={"code": "blank_query"})
 
+    capacity = getattr(preparer, "_capacity", None)
+    if capacity is not None and not capacity.acquire(blocking=False):
+        raise HTTPException(503, detail={"code": "embedding_busy"})
     try:
         vectors = await run_in_threadpool(embedder.embed_many, [f"query: {query_text}"])
     except ValueError as exc:
         raise HTTPException(400, detail={"code": "query_too_long"}) from exc
+    finally:
+        if capacity is not None:
+            capacity.release()
     vector = list(vectors[0])
     return EmbeddingQueryResponse(
         requestId=payload.request_id,
         profileId=payload.profile_id,
-        model=getattr(embedder, "model_name", "local-e5"),
+        model=getattr(embedder, "model_name", PROFILE.model),
         dimensions=len(vector),
         vector=vector,
     )
