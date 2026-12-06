@@ -8,6 +8,7 @@ Dành cho mọi người làm việc trong kho này, gồm lập trình viên, n
 
 - `POST /v1/ticket-classifications`: gợi ý danh mục, mức ảnh hưởng, độ khẩn cấp cho phiếu theo hợp đồng v1. Hiện có provider `rule` (từ khóa: gợi ý danh mục; Impact và Urgency chỉ ở mức `High` theo rubric E0 của v3.0, không gợi ý khi thiếu tín hiệu; không khớp từ khóa thì không gợi ý; `OTHER` chỉ khi khớp từ khóa máy chủ/hạ tầng), `noop` (trả 503 có kiểm soát) và `ml` (mô hình học máy cục bộ, nạp artifact đã kiểm SHA; chưa có artifact ứng viên được nghiệm thu, chất lượng CHƯA ĐO; xem [ml-classifier-plan.md](docs/ml-classifier-plan.md)). Cấu hình mặc định là `noop`; chọn provider bằng `SUPPORTFLOW_AI_CLASSIFIER_PROVIDER`.
 - `POST /v1/knowledge-indexes:prepare`: chuẩn bị chỉ mục bài viết Knowledge (chia khối Markdown, embedding CPU E5). Chỉ S2S.
+- `POST /v1/embeddings:query` và `POST /v1/rag:synthesize`: sinh vector truy vấn theo `profileId` (dùng chung khóa đồng thời `_capacity`) và tổng hợp trích xuất từ các chunk đã truy hồi. Chỉ S2S.
 - `GET /health/live`, `/health/ready`, `/health/embedding`.
 
 **Không làm.** Không kết nối database nghiệp vụ; không đổi phiếu, quyền, độ ưu tiên hay luồng xử lý; **không gọi API hay dịch vụ model bên ngoài** (chủ dự án chốt 2026-11-13: cả phân loại và embedding dùng mô hình học máy cục bộ); chưa có tìm kiếm ngữ nghĩa hay RAG. Backend ([`ai-it-service-desk`](https://github.com/supportflow-ai/ai-it-service-desk)) giữ nghiệp vụ, phân quyền, bước người duyệt, lưu trữ và audit.
