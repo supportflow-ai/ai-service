@@ -104,6 +104,8 @@ class _FakePreparer:
 
 
 def test_embeddings_query_uses_embed_many_and_validates_length() -> None:
+    from supportflow_ai.domain.knowledge import PROFILE
+
     app = create_app(
         Settings(environment="test", service_token=_TOKEN, classifier_provider="rule"),
         index_preparer=_FakePreparer(),  # type: ignore[arg-type]
@@ -114,16 +116,32 @@ def test_embeddings_query_uses_embed_many_and_validates_length() -> None:
     ok = client.post(
         "/v1/embeddings:query",
         headers=headers,
-        json={"requestId": str(uuid.uuid4()), "text": "VPN timeout", "profileId": "default"},
+        json={"requestId": str(uuid.uuid4()), "text": "VPN timeout", "profileId": PROFILE.id},
     )
     assert ok.status_code == 200
     assert ok.json()["dimensions"] == 3
     assert ok.json()["vector"] == [0.5, 0.5, 0.5]
 
+    wrong_profile = client.post(
+        "/v1/embeddings:query",
+        headers=headers,
+        json={"requestId": str(uuid.uuid4()), "text": "VPN timeout", "profileId": "unknown-profile"},
+    )
+    assert wrong_profile.status_code == 400
+    assert wrong_profile.json()["detail"]["code"] == "unsupported_embedding_profile"
+
     too_long = client.post(
         "/v1/embeddings:query",
         headers=headers,
-        json={"requestId": str(uuid.uuid4()), "text": "x" * 60, "profileId": "default"},
+        json={"requestId": str(uuid.uuid4()), "text": "x" * 60, "profileId": PROFILE.id},
     )
     assert too_long.status_code == 400
     assert too_long.json()["detail"]["code"] == "query_too_long"
+
+    oversized = client.post(
+        "/v1/embeddings:query",
+        headers=headers,
+        content=b"{" + b"a" * 40_000 + b"}",
+    )
+    assert oversized.status_code == 413
+    assert oversized.json()["detail"]["code"] == "payload_too_large"

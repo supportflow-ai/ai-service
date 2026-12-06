@@ -10,6 +10,8 @@ from supportflow_ai.domain.knowledge import PROFILE
 class LocalE5Embedder:
     """Pinned, CPU-only runtime. Artifacts must be provisioned before service startup."""
 
+    model_name = PROFILE.model
+
     def __init__(self, cache_folder: str | None = None) -> None:
         from sentence_transformers import SentenceTransformer
 
