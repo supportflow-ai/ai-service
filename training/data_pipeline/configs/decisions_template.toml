@@ -1,0 +1,44 @@
+# Mẫu ghi quyết định chính thức của nhóm (D1–D14) và trường quản trị.
+#
+# Mọi giá trị để trống. Không có giá trị nào do agent đề xuất thay nhóm.
+# Điền khi nhóm đã chốt. Sau đó:
+#   1. Copy các khóa trong [gates] và [governance] đã điền vào cấu hình chạy (ví dụ configs/example.toml).
+#   2. Chạy run, split, freeze, export-trainer, export-runner theo runbook.
+#
+# Các khóa [decisions] chỉ để lưu vết. Code không đọc bảng này.
+
+[decisions]
+D1_source_v1 = ""                # Nguồn dữ liệu v1 (tasksource đã dịch và phiếu người viết có consent)
+D2_annotators = ""               # Người gán A, B và người phân xử (theo vai, không ghi tên ở đây nếu không cần)
+D3_gold_policy = ""              # "adjudicated_only" (A) hoặc "agreement_audited" (B)
+D4_kappa_thresholds = ""         # Ngưỡng kappa cho category, impact, urgency
+D5_writer_share_max = ""         # Tỷ lệ tối đa của một người viết trong tập đánh giá
+D6_calibration_quota = ""        # Mức calibration mỗi Category, hoặc "chưa định"
+D7_consent_form = ""             # Mã biểu mẫu đồng ý đã duyệt (ví dụ CONSENT-2026-01 khi được duyệt)
+D8_cards_approved = ""           # Duyệt bộ thẻ, và cách xử lý ba nhóm challenge mỏng
+D9_translation_policy = ""       # Chính sách dịch: người dịch, không dùng dịch máy hay mô hình ngoài
+D10_agent_label_removed = ""     # Xác nhận nhãn Agent không thuộc G2
+D11_pilot_policy = ""            # Pilot có tính vào tập chính không, và số phiếu pilot
+D12_retention_deletion = ""      # Thời hạn giữ và cách xóa (ADR-AI-05, AI-06)
+D13_branch_merge = ""            # Quyết định về gộp nhánh data vào main
+D14_governance_values = ""       # Các giá trị trong [governance] đã được nhóm xác nhận
+decided_by = ""                  # Người chốt quyết định
+decided_on = ""                  # Ngày nhóm chốt, ghi khi đã có quyết định thật
+
+# Điền khi đã chốt. Đây là khóa mà code đọc.
+# writer_share_max =
+# kappa_min_category =
+# kappa_min_impact =
+# kappa_min_urgency =
+# gold_policy =
+# agreement_audit_rate =
+# calibration_quota_per_category =
+
+[governance]
+# Bắt buộc cho export-trainer. Thiếu trường nào thì lệnh từ chối.
+source = ""
+licenseOrApproval = ""
+owner = ""
+access = ""
+retention = ""
+deidentification = ""

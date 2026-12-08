@@ -1,4 +1,4 @@
-"""Trainer E1: kiểm dữ liệu trước khi huấn luyện; artifact schemaVersion 2 do provider nạp được."""
+"""Trainer E1: kiểm dữ liệu, hiệu chuẩn theo fold nhóm, chọn ngưỡng; provider nạp được artifact."""
 
 from __future__ import annotations
 
@@ -10,10 +10,16 @@ import joblib
 import numpy as np
 import pytest
 
+import training.classifier.train as train_module
 from supportflow_ai.adapters.classifiers.ml.artifact import MANIFEST_NAME
 from supportflow_ai.adapters.classifiers.ml.provider import MODEL_FILE, MlClassifier
 from supportflow_ai.domain.classification import SuggestionField
-from training.classifier.train import TrainingError, train_classifier
+from training.classifier.train import (
+    FOLDS_FILE,
+    TrainingError,
+    _choose_threshold,
+    train_classifier,
+)
 
 SHA = "a" * 40
 GOVERNANCE = {
@@ -112,14 +118,29 @@ def test_manifest_is_schema_v2_and_sealed(tmp_path):
     assert on_disk == manifest
     assert manifest["schemaVersion"] == 2
     assert manifest["status"] == "dev-stub"
-    assert "calibration" not in manifest  # chưa hiệu chuẩn, điểm vẫn null
+    # 12 nhóm phát triển, đủ 5 fold. Có khóa calibration thì provider coi artifact là đã hiệu chuẩn.
+    assert manifest["calibration"] == {"method": "sigmoid", "splitOrFolds": "groupkfold-5"}
+    assert "ECE" in manifest["evaluation"]["development"]
     assert manifest["evaluation"]["sealed"] == "CHƯA ĐO"
     assert manifest["sourceSha"] == SHA
-    model_sha = hashlib.sha256((out / MODEL_FILE).read_bytes()).hexdigest()
-    assert manifest["files"] == {MODEL_FILE: model_sha}
+    assert set(manifest["files"]) == {MODEL_FILE, FOLDS_FILE}
+    for name, digest in manifest["files"].items():
+        assert hashlib.sha256((out / name).read_bytes()).hexdigest() == digest
     manifest_bytes = (dataset / "MANIFEST.json").read_bytes()
     assert manifest["dataset"]["sha256"] == hashlib.sha256(manifest_bytes).hexdigest()
     assert len(manifest["splitSha256"]) == 64
+
+
+def test_folds_cover_every_development_group_once(tmp_path):
+    out = tmp_path / "model"
+    _train(standard_dataset(tmp_path / "data"), out)
+    folds = json.loads((out / FOLDS_FILE).read_text(encoding="utf-8"))
+
+    dev_groups = {f"t-g{i}" for i in range(len(TRAIN))}
+    dev_groups |= {f"v-g{i}" for i in range(len(VALIDATION))}
+    assert folds["nSplits"] == 5
+    assert set(folds["groupToFold"]) == dev_groups
+    assert set(folds["groupToFold"].values()) <= set(range(folds["nSplits"]))
 
 
 def test_same_seed_gives_same_probabilities(tmp_path):
@@ -131,6 +152,28 @@ def test_same_seed_gives_same_probabilities(tmp_path):
     second = joblib.load(tmp_path / "second" / MODEL_FILE)
     probes = ["máy in bị kẹt", "không vào được mạng", "quên mật khẩu"]
     np.testing.assert_allclose(first.predict_proba(probes), second.predict_proba(probes))
+
+
+def test_linearsvc_is_always_wrapped_by_calibration(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        train_module, "_select", lambda *_args: (("linearsvc", (1, 1), (2, 4), 1.0, None), 0.0),
+    )
+    out = tmp_path / "model"
+    manifest = _train(standard_dataset(tmp_path / "data"), out)
+    assert manifest["model"]["family"] == "tfidf-linearsvc"
+
+    proba = joblib.load(out / MODEL_FILE).predict_proba(["vpn không kết nối được"])
+    assert proba.shape == (1, 3)
+    np.testing.assert_allclose(proba.sum(axis=1), 1.0)
+
+
+def test_threshold_minimises_expected_cost():
+    conf = np.array([0.9, 0.8, 0.3, 0.2])
+    correct = np.array([True, False, False, True])
+    # Trả lời đúng ở 0.9 rủi ro 0, nên τ = 0.9 có chi phí 0.1 × 0.75 là thấp nhất.
+    assert _choose_threshold(conf, correct, 1.0, 0.1) == 0.9
+    # Triage đắt: trả lời hết (τ = 0.0) rẻ hơn. Hòa với τ = 0.2 thì lấy τ nhỏ hơn.
+    assert _choose_threshold(conf, correct, 1.0, 5.0) == 0.0
 
 
 def test_rejects_group_leak_between_splits(tmp_path):
@@ -191,22 +234,29 @@ def test_rejects_non_empty_output_dir(tmp_path):
         _train(standard_dataset(tmp_path / "data"), out)
 
 
-def test_candidate_needs_ai06_approval_and_threshold(tmp_path):
+def test_candidate_needs_ai06_approval_and_ai07_costs(tmp_path):
     dataset = standard_dataset(tmp_path / "data")
     with pytest.raises(TrainingError, match="candidate_requires_ai06_approval"):
-        _train(dataset, tmp_path / "no-approval", status="candidate", category_threshold=0.5)
+        _train(dataset, tmp_path / "no-approval", status="candidate",
+               cost_wrong=1.0, cost_triage=0.5)
 
     approved = standard_dataset(tmp_path / "approved", approvalAI06="AI-06-test-001")
-    with pytest.raises(TrainingError, match="candidate_requires_threshold"):
-        _train(approved, tmp_path / "no-threshold", status="candidate")
+    with pytest.raises(TrainingError, match="candidate_requires_ai07_costs"):
+        _train(approved, tmp_path / "no-costs", status="candidate")
+
+
+def test_candidate_rejects_invalid_ai07_costs(tmp_path):
+    approved = standard_dataset(tmp_path / "data", approvalAI06="AI-06-test-001")
+    with pytest.raises(TrainingError, match="cost_invalid"):
+        _train(approved, tmp_path / "model", status="candidate", cost_wrong=-1.0, cost_triage=0.1)
 
 
 async def test_candidate_artifact_loads_without_dev_stub_flag(tmp_path):
     dataset = standard_dataset(tmp_path / "data", approvalAI06="AI-06-test-001")
     out = tmp_path / "model"
-    manifest = _train(dataset, out, status="candidate", category_threshold=0.0)
+    manifest = _train(dataset, out, status="candidate", cost_wrong=1.0, cost_triage=0.5)
     assert manifest["status"] == "candidate"
-    assert manifest["thresholds"] == {"category": 0.0}
+    assert 0.0 <= manifest["thresholds"]["category"] <= 1.0
 
     classifier = _provider(out, allow_dev_stub=False)
     try:
@@ -214,4 +264,7 @@ async def test_candidate_artifact_loads_without_dev_stub_flag(tmp_path):
         prediction = await classifier.classify(title="máy in kẹt giấy", description="")
     finally:
         classifier.close()
-    assert prediction.suggestions[0].score is None  # chưa có hiệu chuẩn, không phát điểm
+    # Điểm chỉ được phát khi artifact là candidate đã hiệu chuẩn, và nằm trong [0, 1].
+    for suggestion in prediction.suggestions:
+        if suggestion.field is SuggestionField.CATEGORY:
+            assert suggestion.score is not None and 0.0 <= suggestion.score <= 1.0

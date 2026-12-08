@@ -1,0 +1,6 @@
+bilingual_link_id,source_id,source_language_guess,text_original,text_vi,translator_id,checker_id,checked_status,check_note
+BL-FX-T1,FX-T1,en,Cannot connect to VPN from home,Không kết nối được VPN từ nhà,FX-TR1,FX-CK1,checked,
+BL-FX-T2,FX-T2,de,Drucker druckt nicht,Máy in không in được,FX-TR1,,pending,
+BL-FX-T3,FX-T3,pt,Não consigo acessar o email,Không truy cập được email,FX-TR2,FX-TR2,checked,
+BL-FX-T4,FX-T4,es,Mi cuenta está bloqueada,,FX-TR2,FX-CK2,checked,
+BL-FX-T5,FX-T5,en,Please reset my password,Vui lòng đặt lại mật khẩu,FX-TR2,FX-CK1,checked,

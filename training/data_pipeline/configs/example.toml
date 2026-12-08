@@ -1,0 +1,46 @@
+# Cấu hình mẫu cho `python -m training.data_pipeline ...`.
+# Đường dẫn tương đối được tính từ thư mục chứa file này.
+# Thư mục data/ nằm ở gốc ai-service và bị .gitignore chặn.
+#
+# Mọi ngưỡng và lựa chọn trong [gates] để trống nghĩa là CHƯA ĐẶT. Quality gate ghi BLOCKED
+# cho đến khi nhóm đặt. Không điền sẵn giá trị thay nhóm.
+
+[paths]
+work_dir = "../../../data"
+translations_checked = "../../../data/annotations/translations_checked.csv"
+writer_submissions = "../../../data/annotations/writer_submissions.csv"
+scenario_cards = "../templates/scenario_cards.csv"
+
+[params]
+dedup_threshold = 0.95          # tham khảo prompt mục 7.4
+synthetic_seed = 20261120       # tái lập biến thể
+synthetic_kinds = ["no_diacritics", "abbreviation", "typo", "english_term"]
+split_seed = 20261120           # tái lập phân chia tập, cũng dùng để lấy mẫu kiểm ca đồng thuận
+
+[gates]
+# Chính sách gold. Nhóm chọn MỘT trong hai giá trị:
+#   "adjudicated_only"   kịch bản A (quy định hiện tại): gold chỉ từ ca có phân xử
+#   "agreement_audited"  kịch bản B (CHƯA BẬT): gold cũng gồm ca đồng thuận, sau khi lô kiểm mẫu được chấp nhận
+# gold_policy = "adjudicated_only"
+
+# Kịch bản B: tỷ lệ ca đồng thuận được người làm chính kiểm mẫu, trong (0, 1]. Do nhóm đặt.
+# agreement_audit_rate = 0.2
+
+# Ngưỡng do nhóm đặt TRƯỚC khi gán chính thức.
+# writer_share_max = 0.2
+# kappa_min_category = 0.0
+# kappa_min_impact = 0.0
+# kappa_min_urgency = 0.0
+
+# Calibration: để trống = nhóm chưa định mức, cổng ghi WARN (không chặn).
+# calibration_quota_per_category = 0
+
+# Trường quản trị cho `export-trainer` (MANIFEST của trainer). Chưa điền: nhóm khai báo trước khi xuất.
+# Thiếu trường nào thì lệnh từ chối. Không điền giá trị thay nhóm.
+# [governance]
+# source = ""
+# licenseOrApproval = ""
+# owner = ""
+# access = ""
+# retention = ""
+# deidentification = ""

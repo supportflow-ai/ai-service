@@ -1,0 +1,54 @@
+# Cấu hình chính thức cho chuẩn bị dữ liệu G2 (giao thức một người, hai lượt mù, đợt pilot).
+# Chạy được bằng `python -m training.data_pipeline ... --config <file này>`.
+# Chỉ mô tả trung thực nguồn và phê duyệt. Giá trị chưa có căn cứ thì để trống hoặc ghi rõ là chưa có.
+
+[paths]
+work_dir = "../../../data"
+translations_checked = "../../../data/annotations/translations_checked.csv"
+writer_submissions = "../../../data/annotations/writer_submissions.csv"
+scenario_cards = "../templates/scenario_cards.csv"
+
+[params]
+dedup_threshold = 0.95
+synthetic_seed = 20261120
+synthetic_kinds = ["no_diacritics", "abbreviation", "typo", "english_term"]
+split_seed = 20261120
+
+[gates]
+gold_policy = "agreement_audited"  # Chính sách B, theo quyết định của chủ dự án
+writer_share_max = 0.55            # Theo quyết định. Kiểm tra 13 không đo độc lập, xem identity_note
+agreement_audit_rate = 0.20        # Khởi điểm cho đợt pilot, theo quyết định của chủ dự án
+kappa_min_category = 0.75          # Đợt pilot. Đo tính nhất quán nội bộ, xem identity_note
+kappa_min_impact = 0.65
+kappa_min_urgency = 0.65
+# Chưa đặt. Cổng ghi WARN hoặc BLOCKED cho đến khi có giá trị:
+# calibration_quota_per_category =
+
+[governance]
+# Trường bắt buộc cho export-trainer.
+source = "Phiếu tự viết theo thẻ kịch bản. Một người, hai lượt độc lập. Không phải khảo sát nhiều người"
+licenseOrApproval = "Internal-SupportFlow-VN-v1 (CONSENT-2026-01-SA: chờ chữ ký của chủ dự án)"
+owner = "Huong"
+access = "ai-service-offline-training-and-eval-only"
+retention = "180 ngày kể từ khi đóng băng v1"
+deidentification = "pii-heuristic-v1; chưa có rà soát thủ công"
+
+[decisions]
+D1_source_v1 = "Phiếu tự viết từ 148 thẻ kịch bản, một người viết hai lượt. Không dùng hàng đợi tasksource 200 ca trong đợt này"
+D2_annotators = "A-01 và A-02 gán mù hai lượt của cùng một người. ADJ-01 phân xử, cũng là cùng một người"
+D3_gold_policy = "agreement_audited (B). agreement_audit_rate = 0.20"
+D4_kappa_thresholds = "category 0.75, impact 0.65, urgency 0.65 (đợt pilot). Đo tính nhất quán nội bộ, không phải độ nhất trí giữa người gán"
+D5_writer_share_max = "0.55. Kiểm tra 13 chỉ đếm mã định danh, không đo độc lập thật"
+D6_calibration_quota = "chưa định"
+D7_consent_form = "docs/data/consent_form.md. CONSENT-2026-01 (surveyed, phần A) và CONSENT-2026-01-SA (single_author_pilot, phần B). Chưa có chữ ký"
+D8_cards_approved = "148 thẻ: 30 thẻ CS-, MI-, TN- đã duyệt. 118 thẻ còn lại pending_review"
+D9_translation_policy = "không dùng dịch máy. Không dùng hàng đợi dịch trong đợt này"
+D10_agent_label_removed = "đã áp dụng: nhãn Agent không thuộc G2"
+D11_pilot_policy = "chưa xác nhận số phiếu pilot và cách tính vào tập chính"
+D12_retention_deletion = "180 ngày kể từ khi đóng băng v1. Cách xóa: chưa ghi"
+D13_branch_merge = "gộp local đã xong. PR vào main do người dùng tự làm"
+D14_governance_values = "owner đã điền. licenseOrApproval chờ chữ ký của chủ dự án (CONSENT-2026-01-SA)"
+D15_source_label = "Phương án (b): cột source_kind trong biểu mẫu. Cặp bắt buộc: surveyed đi với CONSENT-2026-01, single_author_pilot đi với CONSENT-2026-01-SA. single_author_pilot chỉ vào train, được chặn ở schema, split, kiểm tra 6b, eval_export và trainer_export"
+decided_by = "chủ dự án"
+identity_note = "W-01 và W-02 là hai lượt viết của cùng một người. A-01 và A-02 là hai lượt gán mù của cùng một người. ADJ-01 là người phân xử, cũng là cùng một người. Kiểm tra 13 và 14 chỉ đếm mã định danh, nên PASS không chứng minh độc lập. Kappa giữa hai lượt đo tính nhất quán nội bộ, không phải độ nhất trí giữa người gán."
+review_requirement = "Rà soát độc lập bởi người thứ hai trước nghiệm thu cuối"

@@ -1,0 +1,7 @@
+annotator_id,sample_id,text_title,text_description,category,impact,urgency,infra_domain,flags,annotator_confidence,evidence,notes
+FX-ANN-B,SV-00001,Không đăng nhập được,Sáng nay em nhập sai mật khẩu nhiều lần nên bị khóa tài khoản,ACC,,,endpoint,,rõ ràng,khóa tài khoản,
+FX-ANN-B,SV-00002,vpn k vào được,từ nhà k kết nối đc vpn. liên hệ anh [NAME] qua [EMAIL],VPN,,,network,,mơ hồ,,
+FX-ANN-B,SV-00006,Màn hình bị sọc,Laptop hiện sọc đen ngang màn hình từ sáng nay,,,,endpoint,needs-context,cần thêm thông tin,,
+FX-ANN-B,PT-FX-T1,Không kết nối được VPN từ nhà,Không kết nối được VPN từ nhà,NET,,,network,,rõ ràng,,
+FX-ANN-B,PT-FX-T5,Vui lòng đặt lại mật khẩu,Vui lòng đặt lại mật khẩu,ACC,,High,endpoint,,rõ ràng,,
+FX-ANN-B,SV-00008,Không đăng nhập được,Sáng nay em nhập sai mật khẩu nhiều lần nên bị khóa tài khoản.,ACCESS,,,endpoint,,mơ hồ,,

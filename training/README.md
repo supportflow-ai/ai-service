@@ -19,8 +19,8 @@ python -m training.classifier.train --dataset <thư mục có MANIFEST.json> --o
 
 | Tham số | Mặc định | Ghi chú |
 | --- | --- | --- |
-| `--status` | `dev-stub` | `candidate` cần phê duyệt AI-06, ngưỡng AI-07 và cây làm việc sạch |
-| `--category-threshold` | `0.0` cho dev-stub | Bắt buộc khi `candidate`. Giá trị 0.0 không bỏ gợi ý nào, chỉ là tạm |
+| `--status` | `dev-stub` | `candidate` cần phê duyệt AI-06, chi phí AI-07 và cây làm việc sạch |
+| `--cost-wrong`, `--cost-triage` | `0.0` cho dev-stub | Bắt buộc khi `candidate`. Dùng để chọn ngưỡng $\tau$ tối thiểu hóa chi phí kỳ vọng trên OOF |
 | `--seed` | `20261120` | Cùng seed và cùng dữ liệu cho cùng dự đoán |
 | `--artifact-version` | `dev-0` | Theo quy tắc định danh của artifact: chữ thường, số, `.`, `_`, `-` |
 
@@ -35,7 +35,7 @@ mã lỗi, không chứa nội dung phiếu.
 - Mỗi `split_group_id` thuộc đúng một split. `synthetic` và `public_translated` chỉ ở `train`.
 - Category thuộc 11 mã v1. Impact và Urgency nếu có thì là `Low`, `Medium`, `High`.
 - Có `train` và `validation`, và `train` có ít nhất hai lớp.
-- `candidate` cần `approvalAI06` trong manifest và `--category-threshold`.
+- `candidate` cần `approvalAI06` trong manifest, `--cost-wrong` và `--cost-triage`.
 - `--out` phải trống.
 
 `test` và `challenge` chỉ được đọc để kiểm rò rỉ nhóm. Trainer không dùng chúng để fit hay chọn
@@ -44,16 +44,14 @@ mô hình.
 ## Huấn luyện và chọn cấu hình
 
 - Đầu vào: `model_input(title, description)` (có bản bỏ dấu).
-- Mô hình: `FeatureUnion` (TF-IDF từ và TF-IDF ký tự `char_wb`) rồi `LogisticRegression`.
-- Fit trên `train`. Chọn trong lưới 24 cấu hình (n-gram từ, n-gram ký tự, `C`, `class_weight`) theo
-  macro-F1 trên `validation`. Khi hòa, lấy cấu hình đứng trước trong lưới.
-
-Lượt này chưa có LinearSVC, OOF theo nhóm, hiệu chuẩn hay chọn ngưỡng. Các phần này thuộc PR-3. Vì
-artifact không có khóa `calibration`, provider không phát điểm, và `score` luôn là `null`.
+- Mô hình: `FeatureUnion` (TF-IDF từ và TF-IDF ký tự `char_wb`) rồi `LogisticRegression` hoặc `LinearSVC`.
+- Fit trên `train`. Chọn trong lưới 48 cấu hình (2 estimator × 2 n-gram từ × 2 n-gram ký tự × 3 `C` × 2 `class_weight`) theo macro-F1 trên `validation`. Khi hòa, lấy cấu hình đứng trước trong lưới.
+- Hiệu chuẩn: fit trên `train + validation` và hiệu chuẩn `sigmoid` bằng `CalibratedClassifierCV` theo `GroupKFold` trên `split_group_id` (tối đa 5 fold). Dùng xác suất out-of-fold (OOF) để báo ECE và chọn ngưỡng $\tau$ tối thiểu hóa chi phí kỳ vọng cho `candidate` (`dev-stub` giữ $\tau = 0.0$ và provider không phát điểm).
 
 ## Đầu ra
 
-- `model.joblib`: pipeline sklearn. Provider nạp qua `joblib.load` trên các byte đã kiểm SHA.
+- `model.joblib`: pipeline sklearn đã hiệu chuẩn (`CalibratedClassifierCV`). Provider nạp qua `joblib.load` trên các byte đã kiểm SHA.
+- `folds.json`: sơ đồ phân chia `groupToFold` của `GroupKFold` để tái lập (được ghi và kiểm SHA trong `manifest.json`).
 - `manifest.json` schemaVersion 2:
   - `dataset.sha256` là SHA-256 của chính `MANIFEST.json` của dữ liệu. Vì manifest ghi SHA từng tệp,
     hash này khóa toàn bộ dữ liệu.
