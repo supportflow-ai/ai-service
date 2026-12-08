@@ -125,7 +125,11 @@ def test_embeddings_query_uses_embed_many_and_validates_length() -> None:
     wrong_profile = client.post(
         "/v1/embeddings:query",
         headers=headers,
-        json={"requestId": str(uuid.uuid4()), "text": "VPN timeout", "profileId": "unknown-profile"},
+        json={
+            "requestId": str(uuid.uuid4()),
+            "text": "VPN timeout",
+            "profileId": "unknown-profile",
+        },
     )
     assert wrong_profile.status_code == 400
     assert wrong_profile.json()["detail"]["code"] == "unsupported_embedding_profile"

@@ -84,12 +84,17 @@ class DeterministicMarkdownChunker:
                 lo, hi = start, end
                 while lo < hi:
                     mid = (lo + hi + 1) // 2
-                    if self.tokenizer.count(f"{title_prefix}{source[start:mid]}") <= PROFILE.max_input_tokens:
+                    candidate = f"{title_prefix}{source[start:mid]}"
+                    if self.tokenizer.count(candidate) <= PROFILE.max_input_tokens:
                         lo = mid
                     else:
                         hi = mid - 1
                 end = lo
-                token_count = self.tokenizer.count(f"{title_prefix}{source[start:end]}") if end > start else 0
+                token_count = (
+                    self.tokenizer.count(f"{title_prefix}{source[start:end]}")
+                    if end > start
+                    else 0
+                )
             if end <= start:
                 raise InvalidIndexRequestError("input_budget_exhausted")
             text = source[start:end]
