@@ -68,8 +68,8 @@ Xem `docs/architecture.md`.
 | Che dữ liệu cá nhân (PII) cho dữ liệu huấn luyện | Chưa có |
 | Model phân loại học máy (`ml`) | Provider đã đăng ký, chưa có artifact ứng viên được chọn hoặc nghiệm thu. Chất lượng CHƯA ĐO. Cấu hình mặc định vẫn là `noop` |
 | Embedding CPU E5 và chuẩn bị chỉ mục Knowledge | Có (`POST /v1/knowledge-indexes:prepare`, `GET /health/embedding`); backend chưa tiêu thụ |
-| Tìm kiếm ngữ nghĩa, truy vấn embedding | Chưa có |
-| RAG | Chưa đưa vào MVP |
+| Tìm kiếm ngữ nghĩa, truy vấn embedding | Có endpoint nội bộ `POST /v1/embeddings:query` (kiểm `profileId`, khóa đồng thời `_capacity`, giới hạn body 32 KB); backend chưa tiêu thụ |
+| RAG | Có endpoint tổng hợp trích xuất `POST /v1/rag:synthesize` (giới hạn body 256 KB); chưa nối pipeline pgvector ở backend |
 | Evaluation baseline | Có, trên 11 mẫu smoke (`evaluation/sample-classification.jsonl`), chưa có gold set |
 
 ## Chạy local
@@ -94,11 +94,13 @@ PowerShell có thể dùng:
 Copy-Item .env.example .env
 ```
 
-Hai POST dưới đây là API nội bộ. Ba GET kiểm tiến trình, phân loại và embedding riêng:
+Bốn POST dưới đây là API nội bộ (mọi HTTP request đều có giới hạn kích thước body). Ba GET kiểm tiến trình, phân loại và embedding riêng:
 
 ```text
 POST /v1/ticket-classifications
 POST /v1/knowledge-indexes:prepare   (S2S, chuẩn bị chỉ mục Knowledge)
+POST /v1/embeddings:query            (S2S, sinh vector truy vấn theo profileId)
+POST /v1/rag:synthesize              (S2S, tổng hợp trích xuất từ các chunk đã truy hồi)
 GET  /health/live
 GET  /health/ready
 GET  /health/embedding

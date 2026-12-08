@@ -19,8 +19,8 @@ class ClassificationRequest(BaseModel):
     ticket_id: UUID = Field(alias="ticketId")
     ticket_revision: int = Field(alias="ticketRevision", ge=0, strict=True)
     input_hash: str = Field(alias="inputHash", pattern=r"^[a-f0-9]{64}$")
-    title: str = Field(min_length=1)
-    description: str = Field(min_length=1)
+    title: str = Field(min_length=1, max_length=300)
+    description: str = Field(min_length=1, max_length=16_384)
 
 
 class ClassificationSuggestion(BaseModel):

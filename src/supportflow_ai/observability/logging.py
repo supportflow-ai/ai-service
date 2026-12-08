@@ -19,6 +19,12 @@ class JsonFormatter(logging.Formatter):
             value = getattr(record, key, None)
             if value is not None:
                 payload[key] = value
+        if record.exc_info:
+            exc_type = record.exc_info[0]
+            payload["exception"] = {
+                "type": exc_type.__name__ if exc_type is not None else "Exception",
+                "traceback": self.formatException(record.exc_info),
+            }
         return json.dumps(payload, ensure_ascii=False)
 
 

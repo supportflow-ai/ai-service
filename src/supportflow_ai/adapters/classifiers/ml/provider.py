@@ -80,7 +80,7 @@ class MlClassifier:
 
     @property
     def ready(self) -> bool:
-        return self._reason is None
+        return self._reason is None and not self._closed
 
     @property
     def model_version(self) -> str | None:
