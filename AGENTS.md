@@ -34,7 +34,7 @@ Bảy điều cần nhớ trước khi sửa:
 | `src/supportflow_ai/bootstrap.py`, `config.py`, `main.py` | Dựng mọi provider theo cấu hình (`bootstrap.py`), cấu hình, tạo ứng dụng (`create_app`) |
 | `contracts/ai/v1`, `contracts/ai/knowledge-index` | Hợp đồng phân loại v1; hợp đồng chỉ mục tri thức (profile, fixture) |
 | `tests/unit`, `integration`, `contract` | Kiểm thử đơn vị, API và hợp đồng |
-| `evaluation/` | Runner đánh giá ba trường (`--provider`, `--dataset`, `--split`, `--routing-map`, `--robustness`; xem `evaluation/DATASET.md`); `sample-classification.jsonl` chỉ là dữ liệu smoke, không phải gold set |
+| `evaluation/` | Runner đánh giá ba trường (`--provider` gồm `rule` và `ml`, `--dataset`, `--split`, `--routing-map`, `--robustness`, `--model-dir`, `--allow-dev-stub`; xem `evaluation/DATASET.md`). Split `test` và `challenge` với `ml` chỉ mở khi artifact là candidate; `sample-classification.jsonl` chỉ là dữ liệu smoke, không phải gold set |
 | `scripts/` | `validate_ai_contract.py`, `smoke_http.py`, `smoke_knowledge_index.py`, `download_embedding_model.py`, `benchmark_ml.py` (đo p50/p95 và RSS của provider `ml` trong tiến trình) |
 | `training/` | Mã chuẩn bị dữ liệu (`data_pipeline/`: schema, ánh xạ, tiền xử lý, gán nhãn) và trainer (`classifier/`). `src/supportflow_ai` không import `training`, do `tests/unit/test_architecture_boundaries.py` kiểm |
 | `docs/data/` | Tài liệu dữ liệu: hợp đồng, taxonomy, hướng dẫn gán nhãn, nguồn, báo cáo chất lượng. Dữ liệu thô nằm trong `data/` và bị `.gitignore` |

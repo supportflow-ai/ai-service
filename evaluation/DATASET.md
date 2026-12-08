@@ -106,10 +106,21 @@ python -m evaluation.run_classification                       # smoke, như CI
 python -m evaluation.run_classification --dataset evaluation/data/v1/gold.jsonl --split gold \
     --routing-map evaluation/data/routing-map.json --robustness \
     --output evaluation/reports/rule-gold-v1.json
+python -m evaluation.run_classification --provider ml --model-dir <thư mục artifact> \
+    --dataset evaluation/data/v1/test.jsonl --split test --output evaluation/reports/ml-test-v1.json
 ```
 
+`--provider ml` cần `--model-dir`. Artifact `dev-stub` chỉ nạp khi có `--allow-dev-stub`. Với split
+giữ kín `test` hoặc `challenge`, runner chỉ mở khi artifact ở trạng thái `candidate` (trường
+`sealedGate` ghi `candidate-artifact`). E0 (`rule`) không có artifact nên được chạy làm đối chứng và
+ghi `sealedGate: e0-baseline`.
+
 Báo cáo ghi provider, phiên bản mô hình, SHA của dữ liệu và của mã (kèm cờ `dirty`), và trạng thái
-bằng chứng (`smoke-only-not-gold`, `manifest-verified`, `unverified-dataset`). Chỉ số cho từng trường:
+bằng chứng (`smoke-only-not-gold`, `manifest-verified`, `unverified-dataset`). Với `ml` còn có khối
+`artifact` (SHA mã nguồn, digest manifest và mô hình, digest split, seed, ngưỡng, hiệu chuẩn). Dữ liệu
+có manifest ghi thêm `guidelineVersion` và `manifestSha256`. Khối `conventions` ghi quy ước abstain:
+`OTHER` là trung tính khi tính sai, và giá trị chốt theo AI-07. Khoảng tin cậy Macro-F1 lấy mẫu lại
+theo `split_group_id` khi có (`resampling`), để các biến thể cùng nhóm không được coi là độc lập. Chỉ số cho từng trường:
 Accuracy, Macro-F1, F1 từng lớp, ma trận nhầm lẫn, `coverage`, `selectiveAccuracy`, ECE và tỷ lệ
 rơi vào dải tin cậy của Backend (khi provider trả điểm), khoảng tin cậy bootstrap của Macro-F1 (từ
 300 mẫu). Chỉ số then chốt: Macro-F1 Category, recall SEC, recall mức High của Impact/Urgency, khớp

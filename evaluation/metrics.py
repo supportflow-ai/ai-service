@@ -186,24 +186,47 @@ def calibration_report(scores: list[float], correct: list[bool], *, bins: int = 
     }
 
 
+def _clusters(size: int, groups: list[str | None] | None) -> list[list[int]]:
+    """Chỉ số mẫu theo cụm. Mẫu không có nhóm là một cụm, nên bằng bootstrap theo mẫu."""
+    if groups is None:
+        return [[index] for index in range(size)]
+    if len(groups) != size:
+        raise ValueError("groups must align with y_true")
+    by_group: dict[str, list[int]] = {}
+    clusters: list[list[int]] = []
+    for index, group in enumerate(groups):
+        if group is None:
+            clusters.append([index])
+        else:
+            by_group.setdefault(group, []).append(index)
+    return clusters + list(by_group.values())
+
+
 def bootstrap_macro_f1_interval(
     y_true: list[str],
     y_pred: list[str | None],
     *,
     labels: list[str],
     neutral_abstain_labels: frozenset[str] = frozenset(),
+    groups: list[str | None] | None = None,
     resamples: int = 1000,
     confidence: float = 0.95,
     seed: int = 0,
 ) -> dict:
-    """Khoảng tin cậy bootstrap (percentile) cho Macro-F1; cố định seed để báo cáo tái lập được."""
+    """Khoảng tin cậy bootstrap (percentile) cho Macro-F1; cố định seed để báo cáo tái lập được.
+
+    Lấy mẫu lại theo cụm `groups` (split_group_id) để các biến thể cùng nhóm đi cùng nhau. Không
+    truyền `groups` thì mỗi mẫu là một cụm (ml-classifier-plan.md mục 7.1).
+    """
     if resamples < 1 or not 0.0 < confidence < 1.0:
         raise ValueError("invalid bootstrap parameters")
     rng = random.Random(seed)
-    size = len(y_true)
+    clusters = _clusters(len(y_true), groups)
     values: list[float] = []
     for _ in range(resamples):
-        picks = [rng.randrange(size) for _ in range(size)]
+        picks: list[int] = []
+        for _ in clusters:
+            picks.extend(clusters[rng.randrange(len(clusters))])
         try:
             report = classification_report(
                 [y_true[i] for i in picks],
