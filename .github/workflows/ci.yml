@@ -2,6 +2,7 @@ name: AI Service CI
 
 on:
   push:
+    branches: [main, staging, dev, 'codex/**', 'feature/**']
   pull_request:
   workflow_dispatch:
     inputs:
@@ -12,6 +13,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/staging' && github.ref != 'refs/heads/dev' }}
 
 jobs:
   quality:
@@ -156,7 +161,12 @@ jobs:
   publish:
     name: Phát hành image bất biến
     needs: docker
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_images && github.repository_owner == 'supportflow-ai' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+    if: >-
+      github.repository_owner == 'supportflow-ai' && (
+        (github.event_name == 'push' && github.ref == 'refs/heads/staging') ||
+        (github.event_name == 'workflow_dispatch' && inputs.publish_images &&
+          (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/dev'))
+      )
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -178,6 +188,18 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Xác định thẻ image
+        id: tags
+        shell: bash
+        run: |
+          {
+            echo "tags<<EOF"
+            echo "ghcr.io/supportflow-ai/${{ matrix.image }}:sha-${{ github.sha }}"
+            if [[ "${{ github.ref }}" == "refs/heads/staging" ]]; then
+              echo "ghcr.io/supportflow-ai/${{ matrix.image }}:staging"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
       - name: Build và push
         id: build
         uses: docker/build-push-action@v6
@@ -185,7 +207,7 @@ jobs:
           context: .
           file: ${{ matrix.dockerfile }}
           push: true
-          tags: ghcr.io/supportflow-ai/${{ matrix.image }}:sha-${{ github.sha }}
+          tags: ${{ steps.tags.outputs.tags }}
           provenance: mode=max
           sbom: true
       - name: Ghi bằng chứng digest
