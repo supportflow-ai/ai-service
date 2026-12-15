@@ -66,7 +66,7 @@ Xem `docs/architecture.md`.
 | Không có gợi ý | Bỏ trường thiếu tín hiệu. Trả `suggestions: []` khi không có tín hiệu ở cả ba trường |
 | Tín hiệu giải thích | Chưa có |
 | Che dữ liệu cá nhân (PII) cho dữ liệu huấn luyện | Chưa có |
-| Model phân loại học máy (`ml`) | Provider đã đăng ký, chưa có artifact ứng viên được chọn hoặc nghiệm thu. Chất lượng CHƯA ĐO. Cấu hình mặc định vẫn là `noop` |
+| Model phân loại học máy (`ml`) | Đã có ứng viên `tfidf-lr@v1.0.0` (`sourceSha: ec5e7e5`, ghim tại `ml-artifact.lock.json`). Trên `test` (330 mẫu Gold): Macro-F1 `0.8241`, Recall SEC `100%`, Selective Accuracy `97.13%` (`coverage 73.94%`, `tau=0.567`). Benchmark CPU: p50/p95 `14.7/17.3 ms`, RSS `155 MB`. Cấu hình mặc định vẫn là `noop` |
 | Embedding CPU E5 và chuẩn bị chỉ mục Knowledge | Có (`POST /v1/knowledge-indexes:prepare`, `GET /health/embedding`); backend chưa tiêu thụ |
 | Tìm kiếm ngữ nghĩa, truy vấn embedding | Có endpoint nội bộ `POST /v1/embeddings:query` (kiểm `profileId`, khóa đồng thời `_capacity`, giới hạn body 32 KB); backend chưa tiêu thụ |
 | RAG | Có endpoint tổng hợp trích xuất `POST /v1/rag:synthesize` (giới hạn body 256 KB); chưa nối pipeline pgvector ở backend |
@@ -173,7 +173,7 @@ tên image với quy trình phát hành của infra và gắn tag `sha-<commit>`
 **Xác minh HTTP trong container** chạy image trên Linux, gọi qua `127.0.0.1:8000` từ
 trong container và ghi kết quả từng ca cùng SHA và image ID trong log.
 
-Stage `ml` dựng bằng `docker build --target ml -t ghcr.io/supportflow-ai/ai-service:ml-local .`. Stage này cài `requirements-ml.txt`, copy thư mục `ML_ARTIFACT_DIR` (mặc định `ml-artifact`) từ ngữ cảnh build vào `/opt/ml-model`, rồi kiểm SHA-256 từng file lúc build. Artifact hiện chưa được tải từ nơi lưu có ghim hash; việc đó còn mở.
+Stage `ml` dựng bằng `docker build --target ml -t ghcr.io/supportflow-ai/ai-service:ml-local .` (cài `requirements-ml.txt`, copy `${ML_ARTIFACT_DIR}` vào `/opt/ml-model` và kiểm SHA-256 lúc build). Stage cuối mặc định (`embeddings`) kế thừa từ `ml` để chạy được cả `ml` và `local-e5` trên AI VM. Dùng `python scripts/download_ml_artifact.py` để tải và xác minh artifact theo `ml-artifact.lock.json` trước khi build.
 
 | Ca kiểm tra | Kỳ vọng |
 |---|---|
