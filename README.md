@@ -187,7 +187,8 @@ Stage `ml` dựng bằng `docker build --target ml -t ghcr.io/supportflow-ai/ai-
 
 Để chạy lại, dùng các lệnh trong bước CI trên và đặt `AI_IMAGE` thành tag local. Smoke test
 dùng token tạm, payload giả và mạng `none` chỉ có loopback. Log không ghi token hoặc nội
-dung ticket. CI trên `staging` chỉ build, kiểm thử và publish image ứng viên theo digest; nó không triển khai AI VM dùng chung. AI VM phục vụ đồng thời Backend Staging và Production chỉ được cập nhật qua workflow `Shared AI Service Deploy` trong repository Infra, với release manifest đã kiểm chứng và phê duyệt GitHub Environment `production`. Job publish image không đồng nghĩa với deploy runtime.
+dung ticket. Job phát hành GHCR cần dispatch riêng với `publish_images=true` trên
+`main` hoặc `dev`, sau khi các bước kiểm tra đạt.
 
 Workflow [41584086425](https://github.com/supportflow-ai/ai-service/actions/runs/41584086425)
 ghi nhận lỗi import `evaluation.metrics` khi thu thập test tại `134c9d2`. Pytest được cấu
