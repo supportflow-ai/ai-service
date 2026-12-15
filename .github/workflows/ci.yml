@@ -65,6 +65,10 @@ jobs:
       AI_IMAGE: ghcr.io/supportflow-ai/ai-service:sha-${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
+      - name: Tải và kiểm SHA-256 artifact ML
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/download_ml_artifact.py
       - name: Đóng gói image runtime
         run: docker build -t "$AI_IMAGE" .
       - name: Xác minh HTTP trong container
@@ -95,6 +99,46 @@ jobs:
             cleanup
             container_id=
           done
+          container_id="$(docker run -d --network none \
+            -e SUPPORTFLOW_AI_ENVIRONMENT=production \
+            -e SUPPORTFLOW_AI_SERVICE_TOKEN \
+            -e SUPPORTFLOW_AI_CLASSIFIER_PROVIDER=ml \
+            -e SUPPORTFLOW_AI_EMBEDDING_PROVIDER=noop \
+            "$AI_IMAGE")"
+          docker exec "$container_id" python -c "
+          import json, os, time, urllib.request
+          token = os.environ['SUPPORTFLOW_AI_SERVICE_TOKEN']
+          for _ in range(30):
+              try:
+                  with urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=2) as r:
+                      if r.status == 200:
+                          break
+              except Exception:
+                  time.sleep(0.5)
+          else:
+              raise SystemExit('ml readiness timeout')
+          body = json.dumps({
+              'requestId': '00000000-0000-0000-0000-000000000001',
+              'ticketId': '00000000-0000-0000-0000-000000000002',
+              'ticketRevision': 1,
+              'inputHash': 'e737e044b7ef976a6f2f2e97f1f2aaee633a2205cc16d051316bf2139d5dc02c',
+              'title': 'VPN bi rot ket noi',
+              'description': 'Bat VPN tu nha cu 5 phut la ngat.',
+          }).encode('utf-8')
+          req = urllib.request.Request(
+              'http://127.0.0.1:8000/v1/ticket-classifications',
+              data=body,
+              headers={'Authorization': f'Bearer {token}', 'Content-Type': 'application/json'},
+              method='POST',
+          )
+          with urllib.request.urlopen(req, timeout=5) as r:
+              assert r.status == 200
+              data = json.loads(r.read().decode('utf-8'))
+              assert any(s['field'] == 'category' and s['value'] == 'VPN' for s in data['suggestions'])
+          print('ML container smoke PASS')
+          "
+          cleanup
+          container_id=
       - name: Kiểm chứng embedding thật qua HTTP
         env:
           SUPPORTFLOW_AI_SERVICE_TOKEN: synthetic-ci-knowledge-token-at-least-32-characters
@@ -124,6 +168,10 @@ jobs:
             dockerfile: Dockerfile
     steps:
       - uses: actions/checkout@v4
+      - name: Tải và kiểm SHA-256 artifact ML
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/download_ml_artifact.py
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
