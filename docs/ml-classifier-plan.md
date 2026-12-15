@@ -257,7 +257,7 @@ Mỗi báo cáo ghi SHA mã, digest manifest dữ liệu/split, guideline, phiê
 | Tập đánh giá tiếng Việt (`v1-1488`, `sourceSha: ec5e7e5`) | Macro-F1 (`test` 330 / `challenge` 70) | Recall SEC và coverage–selective acc (`test`) | p50/p95 và RSS (máy phát triển) |
 | --- | --- | --- | --- |
 | E0 (`rule`) | `0.6211` / `0.4501` | Recall SEC `50.0%`; coverage `66.7%`, selective acc `80.91%` | `0.63 / 1.00 ms` |
-| E1 (`tfidf-lr@v1.0.0`, `tau=0.567`) | **`0.8241`** / **`0.6661`** *(OOF `0.795`)* | Recall SEC **`100.0%`**; coverage `73.94%`, selective acc **`97.13%`** *(challenge `98.15%`)* | **`14.73 / 17.28 ms`**, **`155.4 MB`** |
+| E1 (`tfidf-lr@v1.0.1`, `tau=0.500`) | **`0.8490`** / **`0.7532`** *(OOF `0.795`)* | Recall SEC **`100.0%`** *(challenge `86.7%`)*; coverage `82.73%`, selective acc **`94.87%`** *(challenge `93.44%`)* | **`14.73 / 17.28 ms`**, **`155.4 MB`** |
 | E2 (PhoBERT) | Không mở (E1 đã đạt mục tiêu) | — | — |
 
 ## 8. Việc dọn mã ai-service
