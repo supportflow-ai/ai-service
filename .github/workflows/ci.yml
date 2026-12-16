@@ -260,5 +260,5 @@ jobs:
             -H "Authorization: Bearer ${INFRA_DISPATCH_TOKEN}" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
             "https://api.github.com/repos/supportflow-ai/supportflow-ai-infra/actions/workflows/staging-release.yml/dispatches" \
-            -d '{"ref":"staging","inputs":{"skip_ec2_deploy":"false"}}'
-          echo "Đã yêu cầu Infra resolve source SHAs, xác minh GHCR digests và triển khai Staging." >> "$GITHUB_STEP_SUMMARY"
+            -d '{"ref":"staging","inputs":{"release_source":"ai","skip_ec2_deploy":"false"}}'
+          echo "Đã yêu cầu Infra xác minh digest và tạo release candidate AI; shared AI runtime và Backend Staging không bị deploy bởi sự kiện này." >> "$GITHUB_STEP_SUMMARY"
