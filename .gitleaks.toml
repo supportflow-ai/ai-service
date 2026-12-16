@@ -1,0 +1,10 @@
+# Exact non-secret fixture values that Gitleaks classifies as generic API keys.
+# The tokenizer revision is a public model/config fingerprint, not an authentication secret.
+# The old test token is retained only to suppress the same value in historical commits.
+[allowlist]
+description = "Known non-secret test and tokenizer fixture constants"
+regexTarget = "secret"
+regexes = [
+  '''^a9f4c2e8b1d073f65c4a89e2d1b0f7a3c5e9d2b4$''',
+  '''^614241f622f53c4eeff9890bdc4f31cfecc418b3$'''
+]
