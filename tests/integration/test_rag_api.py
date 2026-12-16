@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from supportflow_ai.config import Settings
 from supportflow_ai.main import create_app
 
-_TOKEN = "a9f4c2e8b1d073f65c4a89e2d1b0f7a3c5e9d2b4"
+_TOKEN = "test-only-service-token-not-a-real-secret"
 
 
 def _client() -> TestClient:
