@@ -13,9 +13,9 @@ from supportflow_ai.adapters.classifiers.ml.inference import (
 )
 
 _UNSAFE_TOKENS = {
-    'replace-with-a-long-random-service-token',
-    'changeme',
-    'your-token',
+    "replace-with-a-long-random-service-token",
+    "changeme",
+    "your-token",
 }
 
 
@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     environment: Literal["development", "test", "staging", "production"] = "development"
     auth_enabled: bool = True
     service_token: SecretStr | None = None
+    additional_service_token: SecretStr | None = None
     classifier_provider: Literal["noop", "rule", "ml"] = "noop"
     # Giá trị mặc định của các trường ml dưới đây là giả định kỹ thuật, chưa có trong tài liệu.
     classifier_model_dir: str | None = None
@@ -41,6 +42,14 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     max_request_bytes: int = 65_536
 
+    @property
+    def accepted_service_tokens(self) -> tuple[SecretStr, ...]:
+        return tuple(
+            token
+            for token in (self.service_token, self.additional_service_token)
+            if token is not None
+        )
+
     @model_validator(mode="after")
     def validate_security(self) -> Settings:
         if self.environment not in {"development", "test"} and not self.auth_enabled:
@@ -49,12 +58,21 @@ class Settings(BaseSettings):
             raise ValueError("max_request_bytes must be in [1024, 1048576].")
         self._validate_classifier()
         if self.auth_enabled:
-            token = self.service_token.get_secret_value() if self.service_token else ""
-            stripped = token.strip()
-            if token != stripped or len(stripped) < 32 or stripped.casefold() in _UNSAFE_TOKENS:
-                raise ValueError(
-                    "Provide a non-placeholder service token at least 32 characters long."
-                )
+            tokens = [
+                item.get_secret_value()
+                for item in (self.service_token, self.additional_service_token)
+                if item is not None
+            ]
+            if not tokens:
+                raise ValueError("At least one service token is required when authentication is enabled.")
+            for token in tokens:
+                stripped = token.strip()
+                if token != stripped or len(stripped) < 32 or stripped.casefold() in _UNSAFE_TOKENS:
+                    raise ValueError(
+                        "Provide non-placeholder service tokens at least 32 characters long."
+                    )
+            if len(tokens) != len(set(tokens)):
+                raise ValueError("Service tokens must be unique.")
         return self
 
     def _validate_classifier(self) -> None:
