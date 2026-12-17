@@ -83,7 +83,7 @@ source .venv/bin/activate
 
 python -m pip install -r requirements-runtime.lock -r requirements-ml.txt -e ".[dev]"
 cp .env.example .env
-# Sinh token riêng, sao chép kết quả vào SUPPORTFLOW_AI_SERVICE_TOKEN trong .env:
+# Sinh token riêng, sao chép kết quả vào SUPPORTFLOW_AI_SERVICE_TOKEN trong .env (và token thứ hai nếu runtime dùng chung):
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 uvicorn supportflow_ai.main:create_app --factory --reload --host 127.0.0.1 --port 8000
 ```
