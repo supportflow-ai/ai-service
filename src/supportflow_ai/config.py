@@ -64,7 +64,9 @@ class Settings(BaseSettings):
                 if item is not None
             ]
             if not tokens:
-                raise ValueError("At least one service token is required when authentication is enabled.")
+                raise ValueError(
+                    "At least one service token is required when authentication is enabled."
+                )
             for token in tokens:
                 stripped = token.strip()
                 if token != stripped or len(stripped) < 32 or stripped.casefold() in _UNSAFE_TOKENS:
