@@ -9,6 +9,7 @@ from supportflow_ai.config import Settings
 from supportflow_ai.main import create_app
 
 TOKEN = "secure-integration-test-service-token-very-long"
+SECONDARY_TOKEN = "secure-secondary-service-token-very-long"
 PAYLOAD = {
     "requestId": "00000000-0000-0000-0000-000000000001",
     "ticketId": "00000000-0000-0000-0000-000000000002",
@@ -31,6 +32,26 @@ def _client():
             )
         )
     )
+
+
+def test_accepts_each_environment_service_bearer():
+    app = create_app(
+        Settings(
+            environment="test",
+            auth_enabled=True,
+            service_token=TOKEN,
+            additional_service_token=SECONDARY_TOKEN,
+            classifier_provider="rule",
+        )
+    )
+    with TestClient(app) as client:
+        for token in (TOKEN, SECONDARY_TOKEN):
+            response = client.post(
+                "/v1/ticket-classifications",
+                json=PAYLOAD,
+                headers={"Authorization": "Bearer " + token},
+            )
+            assert response.status_code == 200
 
 
 def test_rejects_wrong_service_bearer():
@@ -124,7 +145,6 @@ def test_snake_case_aliases_not_accepted_by_versioned_contract():
             headers={"Authorization": "Bearer " + TOKEN},
         )
     assert response.status_code == 400
-
 
 
 def test_invalid_provider_output_has_controlled_response():
