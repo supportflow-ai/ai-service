@@ -26,10 +26,13 @@ async def require_service_bearer(
         )
 
     valid_scheme = credentials.scheme.casefold() == "bearer"
-    valid_token = any(
-        secrets.compare_digest(credentials.credentials, token.get_secret_value())
-        for token in settings.accepted_service_tokens
-    )
+    valid_token = False
+    for token in settings.accepted_service_tokens:
+        # Evaluate every configured token to avoid revealing which environment token matched.
+        valid_token |= secrets.compare_digest(
+            credentials.credentials,
+            token.get_secret_value(),
+        )
     if not valid_scheme or not valid_token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
