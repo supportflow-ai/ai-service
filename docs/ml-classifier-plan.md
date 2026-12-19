@@ -4,7 +4,7 @@
 
 Định hướng thực nghiệm và tích hợp. Các mục **[cần duyệt]** là đề xuất. Kết quả mô hình trên tập đánh giá tiếng Việt hiện **CHƯA ĐO**.
 
-Đối chiếu ngày 21/11/2026 tại AI Service `main@207d26d`, Backend `3640c33`, Web `89eabc4` và Infra `df08561`. Xem [kiến trúc hiện trạng](architecture.md), [đối chiếu Backend](backend-alignment.md), [ma trận Priority](g1-doi-chieu-enum.md) và [quy ước dữ liệu](../evaluation/DATASET.md).
+Đối chiếu ngày 21/11/2026 tại AI Service `main@207d26d`, Backend `3640c33`, Web `89eabc4` và Infra `df08561`. Xem [kiến trúc hiện trạng](architecture.md), [đối chiếu Backend](backend-alignment.md), [ma trận Priority](archive/g1-doi-chieu-enum.md) và [quy ước dữ liệu](../evaluation/DATASET.md).
 
 ## 0. Tóm tắt
 
@@ -26,7 +26,7 @@ Người dùng tạo phiếu → Backend lưu → Yêu cầu phân tích theo AI
 | Chức năng | AI Service | Backend |
 | --- | --- | --- |
 | Phân loại phiếu | Gợi ý 1 trong 11 danh mục: ACC, NET, VPN, MAIL, SW, HW, PRINT, ACCESS, EQUIP, SEC, OTHER | Lưu gợi ý và hiển thị cho người duyệt. SEC qua triage thủ công (`TriagePolicy`) |
-| Đánh giá mức độ | Hợp đồng nhận Impact và Urgency (`Low/Medium/High`). Rubric và thời điểm đưa vào gợi ý chờ `AI-05` | Tính Priority P1–P4 theo [ma trận](g1-doi-chieu-enum.md) từ Impact và Urgency của phiếu sau khi áp dụng kết quả duyệt |
+| Đánh giá mức độ | Hợp đồng nhận Impact và Urgency (`Low/Medium/High`). Rubric và thời điểm đưa vào gợi ý chờ `AI-05` | Tính Priority P1–P4 theo [ma trận](backend-alignment.md#prioritymatrix-backend-sở-hữu-ai-chỉ-dùng-bản-sao-ngoại-tuyến-khi-đánh-giá) từ Impact và Urgency của phiếu sau khi áp dụng kết quả duyệt |
 | Hỗ trợ định tuyến | Cung cấp Category để Backend tham chiếu | Backend đề xuất SupportTeam theo Category. Người có quyền xác nhận đội trước khi gán Agent. Hai trường hợp chờ là `MANUAL_TRIAGE` khi chưa chọn được đội và đã có đội nhưng chưa có Agent (ADR-016) |
 
 Hợp đồng v1 bao phủ ba trường gợi ý. Ý nghĩa định tuyến của Category phụ thuộc ánh xạ do Backend quản lý. Chỉ đưa Tier vào luật khi bậc xử lý đổi đội nhận hoặc điều kiện chọn người.

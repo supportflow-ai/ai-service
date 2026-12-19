@@ -16,12 +16,12 @@ Mô tả kiểm thử MinIO của Backend trong [hồ sơ kiểm chứng chỉ m
 
 ## Việc phải làm trong kho này
 
-1. Cập nhật [cẩm nang chung](team-handbook.md) cùng lúc với ba kho còn lại khi giai đoạn 4 của kế hoạch triển khai (nơi cẩm nang nhắc MinIO).
+1. Cập nhật [cẩm nang chung](../team-handbook.md) cùng lúc với ba kho còn lại khi giai đoạn 4 của kế hoạch triển khai (nơi cẩm nang nhắc MinIO).
 2. Kiểm phần env của service AI và job CI trên ứng viên. Dịch vụ nhận cấu hình AI và Bearer nội bộ qua `SUPPORTFLOW_AI_*`. Endpoint, khóa R2 và quyền bucket thuộc tiến trình Backend thực sự dùng storage.
 3. Đối chiếu byte hợp đồng phân loại v1, fixture, `contract.lock.json` và hợp đồng prepare Knowledge với trước khi đổi lưu trữ. Lưu kết quả trên đúng SHA/digest ứng viên.
-4. Kiểm `GET /health/live` và `GET /health/ready` của AI Service theo provider đã cấu hình. System và release hiện khai báo classifier `rule`. Mốc này chỉ kiểm dịch vụ AI. Kết quả luồng tệp và nghiệm thu ML có người duyệt được ghi riêng. [Kiến trúc và health AI](architecture.md)
+4. Kiểm `GET /health/live` và `GET /health/ready` của AI Service theo provider đã cấu hình. System và release hiện khai báo classifier `rule`. Mốc này chỉ kiểm dịch vụ AI. Kết quả luồng tệp và nghiệm thu ML có người duyệt được ghi riêng. [Kiến trúc và health AI](../architecture.md)
 5. Khi phiên bản system/CI/release đã ghim chuyển sang R2 và ca phối hợp đạt, chuyển chỉ dẫn MinIO của phiên bản đó sang lịch sử. Dùng hướng dẫn từng stack tại kho Infra để chạy các phiên bản cũ. Bản phát hành lùi vẫn phải tương thích đồng thời với manifest, API nội bộ và trạng thái dữ liệu do Backend/Infra kiểm.
 
 ## Không thuộc phạm vi
 
-Chỉ mục Knowledge cần backend tiêu thụ endpoint `knowledge-indexes:prepare`; việc đó chưa có ở backend và không liên quan đến lưu trữ tệp. Xem [AGENTS.md](../AGENTS.md) mục 6.
+Chỉ mục Knowledge cần backend tiêu thụ endpoint `knowledge-indexes:prepare`; việc đó chưa có ở backend và không liên quan đến lưu trữ tệp. Xem [AGENTS.md](../../AGENTS.md) mục 6.

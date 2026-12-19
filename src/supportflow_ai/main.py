@@ -33,13 +33,13 @@ def create_app(
     settings = settings if settings is not None else get_settings()
     configure_logging(settings.log_level)
     classifier = build_classifier(settings)
-    is_production = settings.environment == "production"
+    hide_docs = settings.environment in {"staging", "production"}
 
     app = FastAPI(
         title="SupportFlow AI Service",
         version="0.1.1",
-        docs_url=None if is_production else "/docs",
-        openapi_url=None if is_production else "/openapi.json",
+        docs_url=None if hide_docs else "/docs",
+        openapi_url=None if hide_docs else "/openapi.json",
         redoc_url=None,
         lifespan=_lifespan,
     )
