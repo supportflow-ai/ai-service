@@ -5,8 +5,8 @@
 ## 1. Hướng phụ thuộc (Ports & Adapters)
 
 ```text
-api (routes, schemas, auth, middleware, errors)
-  -> application (ClassifyTicket, PrepareKnowledgeIndex, EmbedQuery, SynthesizeRag)
+api (routes: classification, health, knowledge, rag; schemas, auth, middleware, errors)
+  -> application (ClassifyTicket, PrepareKnowledgeIndex)
     -> ports (TicketClassifier, BatchEmbedder, MarkdownChunker, TextTokenizer)
          ^
        adapters (classifiers/rule_based, noop, ml/*; embedders/local_e5; markdown_chunker)

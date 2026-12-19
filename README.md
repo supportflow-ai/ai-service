@@ -168,7 +168,7 @@ Phản hồi minh họa từ [contracts/ai/v1/fixtures.json](contracts/ai/v1/fix
 | `SUPPORTFLOW_AI_CLASSIFIER_MODEL_DIR` | trống *(image: `/opt/ml-model`)* | Bắt buộc khi provider là `ml` |
 | `SUPPORTFLOW_AI_ALLOW_DEV_STUB` | `false` | Cho nạp artifact `dev-stub` (chỉ `development`/`test`) |
 | `SUPPORTFLOW_AI_CLASSIFIER_MAX_CONCURRENCY` | `2` | Số suy luận ML song song (`1..16`) |
-| `SUPPORTFLOW_AI_CLASSIFIER_MAX_QUEUE` | `8` | Độ sâu hàng chờ (`0..256`; quá tải trả `503 classifier_busy`) |
+| `SUPPORTFLOW_AI_CLASSIFIER_MAX_QUEUE` | `16` | Độ sâu hàng chờ (`0..256`; quá tải trả `503 classifier_busy`) |
 | `SUPPORTFLOW_AI_CLASSIFIER_QUEUE_TIMEOUT_S` | `3.0` | Thời gian chờ tối đa trong hàng (`(0, 4]` giây) |
 | `SUPPORTFLOW_AI_EMBEDDING_PROVIDER` | `noop` | `noop` hoặc `local-e5` |
 | `SUPPORTFLOW_AI_EMBEDDING_CACHE_DIR` | trống *(image: `/opt/models`)* | Thư mục cache offline của `multilingual-e5-small` |

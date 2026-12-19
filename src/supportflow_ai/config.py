@@ -35,7 +35,7 @@ class Settings(BaseSettings):
     # Giá trị mặc định của các trường ml dưới đây là giả định kỹ thuật, chưa có trong tài liệu.
     classifier_model_dir: str | None = None
     classifier_max_concurrency: int = 2
-    classifier_max_queue: int = 8
+    classifier_max_queue: int = 16
     classifier_queue_timeout_s: float = 3.0
     allow_dev_stub: bool = False
     embedding_provider: Literal["noop", "local-e5"] = "noop"

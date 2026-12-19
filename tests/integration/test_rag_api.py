@@ -149,3 +149,100 @@ def test_embeddings_query_uses_embed_many_and_validates_length() -> None:
     )
     assert oversized.status_code == 413
     assert oversized.json()["detail"]["code"] == "payload_too_large"
+
+
+def test_rag_synthesize_accepts_int_score_aligns_medium_band_and_enforces_strict_version() -> None:
+    client = _client()
+    headers = {"Authorization": f"Bearer {_TOKEN}"}
+    base_chunk = {
+        "articleId": str(uuid.uuid4()),
+        "title": "Hướng dẫn VPN",
+        "snippet": "Kiểm tra kết nối và khởi động lại client.",
+    }
+
+    int_score = client.post(
+        "/v1/rag:synthesize",
+        headers=headers,
+        json={
+            "requestId": str(uuid.uuid4()),
+            "ticketTitle": "Lỗi VPN",
+            "ticketDescription": "Không vào được mạng nội bộ",
+            "retrievedChunks": [{**base_chunk, "score": 1, "version": 1}],
+        },
+    )
+    assert int_score.status_code == 200
+    assert int_score.json()["confidence"] == "High"
+    assert int_score.json()["score"] == 1.0
+
+    medium_band = client.post(
+        "/v1/rag:synthesize",
+        headers=headers,
+        json={
+            "requestId": str(uuid.uuid4()),
+            "ticketTitle": "Lỗi VPN",
+            "ticketDescription": "Không vào được mạng nội bộ",
+            "retrievedChunks": [{**base_chunk, "score": 0.45}],
+        },
+    )
+    assert medium_band.status_code == 200
+    assert medium_band.json()["confidence"] == "Medium"
+
+    for invalid_chunk in (
+        {**base_chunk, "score": True},
+        {**base_chunk, "score": 0.8, "version": True},
+        {**base_chunk, "score": 0.8, "version": "2"},
+    ):
+        rejected = client.post(
+            "/v1/rag:synthesize",
+            headers=headers,
+            json={
+                "requestId": str(uuid.uuid4()),
+                "ticketTitle": "Lỗi VPN",
+                "ticketDescription": "Không vào được mạng nội bộ",
+                "retrievedChunks": [invalid_chunk],
+            },
+        )
+        assert rejected.status_code == 400
+
+
+def test_embeddings_query_checks_embedder_ready_and_finite_vector() -> None:
+    from supportflow_ai.domain.knowledge import PROFILE
+
+    class _NotReadyEmbedder:
+        model_name = "fake-e5"
+        ready = False
+
+        def embed_many(self, texts: list[str]) -> list[list[float]]:
+            raise AssertionError("should not be called when not ready")
+
+    class _NanEmbedder:
+        model_name = "fake-e5"
+        ready = True
+
+        def embed_many(self, texts: list[str]) -> list[list[float]]:
+            return [[float("nan"), 0.5]]
+
+    class _Wrap:
+        def __init__(self, embedder: object) -> None:
+            self.embedder = embedder
+
+    headers = {"Authorization": f"Bearer {_TOKEN}"}
+    payload = {"requestId": str(uuid.uuid4()), "text": "VPN timeout", "profileId": PROFILE.id}
+
+    app_not_ready = create_app(
+        Settings(environment="test", service_token=_TOKEN, classifier_provider="rule"),
+        index_preparer=_Wrap(_NotReadyEmbedder()),  # type: ignore[arg-type]
+    )
+    res_not_ready = TestClient(app_not_ready).post(
+        "/v1/embeddings:query", headers=headers, json=payload,
+    )
+    assert res_not_ready.status_code == 503
+    assert res_not_ready.json()["detail"]["code"] == "embedding_provider_unavailable"
+
+    app_nan = create_app(
+        Settings(environment="test", service_token=_TOKEN, classifier_provider="rule"),
+        index_preparer=_Wrap(_NanEmbedder()),  # type: ignore[arg-type]
+    )
+    res_nan = TestClient(app_nan).post("/v1/embeddings:query", headers=headers, json=payload)
+    assert res_nan.status_code == 503
+    assert res_nan.json()["detail"]["code"] == "invalid_provider_output"
