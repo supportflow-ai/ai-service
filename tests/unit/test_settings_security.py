@@ -51,3 +51,23 @@ def test_compose_prefixed_settings_enable_authenticated_rule_provider(monkeypatc
     assert settings.auth_enabled
     assert settings.classifier_provider == "rule"
     assert len(settings.accepted_service_tokens) == 2
+
+
+@pytest.mark.parametrize(
+    "second", ["", "short", "b" * 32 + " ", "a" * 32, "replace-with-a-long-random-service-token"]
+)
+def test_invalid_second_token_does_not_leak_primary(second):
+    with pytest.raises(ValidationError) as error:
+        Settings(_env_file=None, service_token="a" * 32, additional_service_token=second)
+    assert "a" * 32 not in str(error.value)
+
+
+@pytest.mark.parametrize("auth_enabled", [False, True])
+def test_additional_cannot_replace_primary_token(auth_enabled):
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            service_token=None,
+            auth_enabled=auth_enabled,
+            additional_service_token="b" * 32,
+        )

@@ -218,3 +218,11 @@ rõ ràng để chạy thử; staging/production không cho phép. Giới hạn 
 
 Production phải bật service Bearer với secret ngoài Git; đặt service trên private network,
 không mở public port. Chưa có distributed rate-limit/advanced credential rotation/mTLS.
+
+### Runtime AI dùng chung
+
+Stack riêng chỉ cần `SUPPORTFLOW_AI_SERVICE_TOKEN`. Stack chung đặt thêm
+`SUPPORTFLOW_AI_ADDITIONAL_SERVICE_TOKEN` qua secret ngoài Git. Hai giá trị phải
+khác nhau, dài ít nhất 32 ký tự, không có khoảng trắng ở đầu hoặc cuối.
+Kiểm tra cả hai backend trong mạng thử trên cả hai phiên bản trước khi chuyển.
+Khi bản dự phòng chỉ hỗ trợ một token, giữ AI tắt ở môi trường chưa tương thích.
