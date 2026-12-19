@@ -195,3 +195,40 @@ async def test_dual_auth_always_checks_both_tokens(value, monkeypatch):
     else:
         await auth.require_service_bearer(request, credentials)
     assert calls == [TOKEN.encode("utf-8"), SECONDARY_TOKEN.encode("utf-8")]
+
+
+def test_staging_has_no_openapi_endpoint():
+    app = create_app(
+        Settings(environment="staging", classifier_provider="rule", service_token=TOKEN)
+    )
+    with TestClient(app) as client:
+        assert client.get("/docs").status_code == 404
+        assert client.get("/openapi.json").status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("raw_code", "expected_code"),
+    [
+        ("classifier_busy", "classifier_busy"),
+        ("classifier_timeout", "classifier_timeout"),
+        ("embedding_busy", "embedding_busy"),
+        ("internal_secret_detail", "provider_unavailable"),
+    ],
+)
+def test_provider_unavailable_preserves_only_safe_public_codes(raw_code, expected_code):
+    from supportflow_ai.domain.errors import ProviderUnavailableError
+
+    class BusyClassifier:
+        name = "ml"
+        ready = True
+        model_version = "test"
+
+        async def classify(self, *, title: str, description: str):
+            raise ProviderUnavailableError(raw_code)
+
+    app = create_app(Settings(environment="test", auth_enabled=False, classifier_provider="rule"))
+    app.state.classify_ticket = ClassifyTicket(BusyClassifier())
+    with TestClient(app) as client:
+        response = client.post("/v1/ticket-classifications", json=PAYLOAD)
+    assert response.status_code == 503
+    assert response.json() == {"detail": {"code": expected_code}}

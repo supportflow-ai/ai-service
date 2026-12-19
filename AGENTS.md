@@ -6,12 +6,12 @@ Dành cho mọi người làm việc trong kho này, gồm lập trình viên, n
 
 **Kho này làm gì.** Dịch vụ FastAPI không lưu trạng thái, cung cấp:
 
-- `POST /v1/ticket-classifications`: gợi ý danh mục, mức ảnh hưởng, độ khẩn cấp cho phiếu theo hợp đồng v1. Hiện có provider `rule` (từ khóa: gợi ý danh mục; Impact và Urgency chỉ ở mức `High` theo rubric E0 của v3.0, không gợi ý khi thiếu tín hiệu; không khớp từ khóa thì không gợi ý; `OTHER` chỉ khi khớp từ khóa máy chủ/hạ tầng), `noop` (trả 503 có kiểm soát) và `ml` (mô hình học máy cục bộ, nạp artifact đã kiểm SHA; chưa có artifact ứng viên được nghiệm thu, chất lượng CHƯA ĐO; xem [ml-classifier-plan.md](docs/ml-classifier-plan.md)). Cấu hình mặc định là `noop`; chọn provider bằng `SUPPORTFLOW_AI_CLASSIFIER_PROVIDER`.
+- `POST /v1/ticket-classifications`: gợi ý danh mục, mức ảnh hưởng, độ khẩn cấp cho phiếu theo hợp đồng v1. Hiện có provider `rule` (từ khóa: gợi ý danh mục; Impact và Urgency chỉ ở mức `High` theo rubric E0 của v3.0, không gợi ý khi thiếu tín hiệu; không khớp từ khóa thì không gợi ý; `OTHER` chỉ khi khớp từ khóa máy chủ/hạ tầng), `noop` (trả 503 có kiểm soát) và `ml` (mô hình học máy cục bộ, nạp artifact đã kiểm SHA từ `ml-artifact.lock.json` — hiện ghim `tfidf-lr@v1.1.0`; xem [ml-classifier-plan.md](docs/ml-classifier-plan.md)). `config.py` mặc định `noop`; Docker image stage `embeddings` mặc định `ml` với `/opt/ml-model`; chọn provider bằng `SUPPORTFLOW_AI_CLASSIFIER_PROVIDER`.
 - `POST /v1/knowledge-indexes:prepare`: chuẩn bị chỉ mục bài viết Knowledge (chia khối Markdown, embedding CPU E5). Chỉ S2S.
 - `POST /v1/embeddings:query` và `POST /v1/rag:synthesize`: sinh vector truy vấn theo `profileId` (dùng chung khóa đồng thời `_capacity`) và tổng hợp trích xuất từ các chunk đã truy hồi. Chỉ S2S.
 - `GET /health/live`, `/health/ready`, `/health/embedding`.
 
-**Không làm.** Không kết nối database nghiệp vụ; không đổi phiếu, quyền, độ ưu tiên hay luồng xử lý; **không gọi API hay dịch vụ model bên ngoài** (chủ dự án chốt 2026-11-13: cả phân loại và embedding dùng mô hình học máy cục bộ); chưa có tìm kiếm ngữ nghĩa hay RAG. Backend ([`ai-it-service-desk`](https://github.com/supportflow-ai/ai-it-service-desk)) giữ nghiệp vụ, phân quyền, bước người duyệt, lưu trữ và audit.
+**Không làm.** Không kết nối database nghiệp vụ; không đổi phiếu, quyền, độ ưu tiên hay luồng xử lý; **không gọi API hay dịch vụ model bên ngoài** (chủ dự án chốt 2026-11-13: cả phân loại và embedding dùng mô hình học máy cục bộ); không tự truy vấn PostgreSQL/pgvector (việc lưu chỉ mục và lọc quyền truy hồi RAG thuộc Backend). Backend ([`ai-it-service-desk`](https://github.com/supportflow-ai/ai-it-service-desk)) giữ nghiệp vụ, phân quyền, bước người duyệt, lưu trữ và audit.
 
 Bảy điều cần nhớ trước khi sửa:
 
@@ -39,7 +39,7 @@ Bảy điều cần nhớ trước khi sửa:
 | `training/` | Mã chuẩn bị dữ liệu (`data_pipeline/`: schema, ánh xạ, tiền xử lý, gán nhãn) và trainer (`classifier/`). `src/supportflow_ai` không import `training`, do `tests/unit/test_architecture_boundaries.py` kiểm |
 | `docs/data/` | Tài liệu dữ liệu: hợp đồng, taxonomy, hướng dẫn gán nhãn, nguồn, báo cáo chất lượng. Dữ liệu thô nằm trong `data/` và bị `.gitignore` |
 
-Tài liệu: [README](README.md), [kiến trúc](docs/architecture.md), [đối chiếu Backend–AI](docs/backend-alignment.md), [pipeline Knowledge](docs/knowledge-index-pipeline.md), [kiểm chứng](docs/knowledge-index-verification.md).
+Tài liệu: [README](README.md), [kiến trúc](docs/architecture.md), [đối chiếu Backend–AI](docs/backend-alignment.md), [pipeline Knowledge](docs/knowledge-index-pipeline.md).
 
 ## 2. Lệnh
 
@@ -78,7 +78,7 @@ Có thể dùng `make install | lint | test | contract | run | baseline | docker
 Quy ước đầy đủ ở [cẩm nang chung](docs/team-handbook.md). Điểm riêng:
 
 - Tài liệu mới, mô tả commit và PR bằng tiếng Việt có dấu; giữ nguyên định danh, câu lệnh và hợp đồng.
-- Tạo nhánh từ `main` và mở PR vào `main`. CI chạy trên mọi push, mọi PR và khi chạy thủ công; job phát hành image lên GHCR chỉ chạy khi dispatch với `publish_images=true`.
+- Luồng 3 nhánh: tạo nhánh làm việc từ `dev` và mở PR vào `dev`, sau đó ghép `dev → staging → main`. CI chạy trên mọi push/PR; push lên `staging` (hoặc `workflow_dispatch` với `publish_images=true`) sẽ tự động phát hành image GHCR theo digest.
 - Commit dạng `<loại>(<phạm vi>): <mô tả tiếng Việt>`. **Mã công việc (Jira hoặc công cụ khác) không bắt buộc**; commit cũ có `[TC-<id>]` giữ nguyên.
 - Kiểm tra nhánh, HEAD và thay đổi chưa commit trước khi sửa; chỉ đưa phần thuộc nhiệm vụ vào commit, không dùng `git add -A` khi chưa xác minh. Không tự commit khi chỉ được yêu cầu đánh giá hay lập kế hoạch.
 - Chỉ sửa AGENTS.md khi nhiệm vụ yêu cầu. Ngoại lệ: đổi lệnh hoặc cấu hình được ghim thì cập nhật hướng dẫn bị ảnh hưởng trong cùng thay đổi.

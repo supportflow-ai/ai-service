@@ -49,7 +49,7 @@ RUN python -m pip install --index-url https://download.pytorch.org/whl/cpu torch
 COPY scripts/download_embedding_model.py /opt/download_embedding_model.py
 RUN python /opt/download_embedding_model.py --cache-dir /opt/models \
     && chmod -R a+rX /opt/models
-ENV SUPPORTFLOW_AI_CLASSIFIER_PROVIDER=noop \
+ENV SUPPORTFLOW_AI_CLASSIFIER_PROVIDER=ml \
     SUPPORTFLOW_AI_CLASSIFIER_MODEL_DIR=/opt/ml-model \
     SUPPORTFLOW_AI_EMBEDDING_CACHE_DIR=/opt/models \
     HF_HUB_OFFLINE=1 \
