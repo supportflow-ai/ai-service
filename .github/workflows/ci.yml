@@ -150,7 +150,7 @@ jobs:
         run: |
           docker run -d --name knowledge-smoke -p 127.0.0.1:8000:8000 \
             -e SUPPORTFLOW_AI_SERVICE_TOKEN \
-            -e SUPPORTFLOW_AI_CLASSIFIER_PROVIDER=rule \
+            -e SUPPORTFLOW_AI_CLASSIFIER_PROVIDER=ml \
             -e SUPPORTFLOW_AI_EMBEDDING_PROVIDER=local-e5 \
             "$AI_IMAGE"
           python scripts/smoke_knowledge_index.py
