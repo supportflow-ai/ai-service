@@ -24,6 +24,7 @@ class Settings(BaseSettings):
         env_prefix="SUPPORTFLOW_AI_",
         env_file=".env",
         extra="ignore",
+        hide_input_in_errors=True,
     )
 
     environment: Literal["development", "test", "staging", "production"] = "development"
@@ -57,16 +58,16 @@ class Settings(BaseSettings):
         if not 1024 <= self.max_request_bytes <= 1_048_576:
             raise ValueError("max_request_bytes must be in [1024, 1048576].")
         self._validate_classifier()
+        if self.additional_service_token is not None and not self.auth_enabled:
+            raise ValueError("Additional service token requires authentication.")
         if self.auth_enabled:
+            if self.service_token is None:
+                raise ValueError("A primary service token is required when auth is enabled.")
             tokens = [
                 item.get_secret_value()
                 for item in (self.service_token, self.additional_service_token)
                 if item is not None
             ]
-            if not tokens:
-                raise ValueError(
-                    "At least one service token is required when authentication is enabled."
-                )
             for token in tokens:
                 stripped = token.strip()
                 if token != stripped or len(stripped) < 32 or stripped.casefold() in _UNSAFE_TOKENS:

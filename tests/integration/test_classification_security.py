@@ -161,3 +161,37 @@ def test_invalid_provider_output_has_controlled_response():
     assert response.status_code == 503
     assert response.json() == {"detail": {"code": "invalid_provider_output"}}
     assert "do not expose" not in response.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("value", [TOKEN, SECONDARY_TOKEN, "☃"])
+async def test_dual_auth_always_checks_both_tokens(value, monkeypatch):
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+    from fastapi.security import HTTPAuthorizationCredentials
+
+    from supportflow_ai.api import auth
+
+    settings = Settings(
+        _env_file=None,
+        service_token=TOKEN,
+        additional_service_token=SECONDARY_TOKEN,
+    )
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(settings=settings)))
+    calls = []
+    compare = auth.secrets.compare_digest
+
+    def record(actual, expected):
+        calls.append(expected)
+        return compare(actual, expected)
+
+    monkeypatch.setattr(auth.secrets, "compare_digest", record)
+    credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials=value)
+    if value == "☃":
+        with pytest.raises(HTTPException) as error:
+            await auth.require_service_bearer(request, credentials)
+        assert error.value.status_code == 401
+    else:
+        await auth.require_service_bearer(request, credentials)
+    assert calls == [TOKEN.encode("utf-8"), SECONDARY_TOKEN.encode("utf-8")]

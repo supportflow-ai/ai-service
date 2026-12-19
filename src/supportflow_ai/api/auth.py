@@ -26,12 +26,14 @@ async def require_service_bearer(
         )
 
     valid_scheme = credentials.scheme.casefold() == "bearer"
+    supplied = credentials.credentials.encode("utf-8")
     valid_token = False
     for token in settings.accepted_service_tokens:
-        # Evaluate every configured token to avoid revealing which environment token matched.
+        # Evaluate every configured token as UTF-8 bytes to avoid non-ASCII TypeError
+        # and avoid revealing which environment token matched.
         valid_token |= secrets.compare_digest(
-            credentials.credentials,
-            token.get_secret_value(),
+            supplied,
+            token.get_secret_value().encode("utf-8"),
         )
     if not valid_scheme or not valid_token:
         raise HTTPException(
