@@ -254,11 +254,13 @@ Mỗi báo cáo ghi SHA mã, digest manifest dữ liệu/split, guideline, phiê
 3. Khóa ứng viên đã chọn, preprocess, hiệu chuẩn, ngưỡng và tiêu chí trước khi mở test/challenge. Chạy E0 và ứng viên đã khóa trên cùng test để xác nhận. Nếu hụt cổng, ghi kết quả và dùng tập đánh giá độc lập chưa mở cho ứng viên mới.
 4. Báo chỉ số Category và rubric Impact/Urgency của E0 riêng khi thử theo `AI-05`. Việc bật mô hình trên ứng viên nghiệm thu còn cần bằng chứng đầu cuối theo `AI-02`.
 
-| Tập đánh giá tiếng Việt (`v1-1488`, `sourceSha: ec5e7e5`) | Macro-F1 (`test` 330 / `challenge` 70) | Recall SEC và coverage–selective acc (`test`) | p50/p95 và RSS (máy phát triển) |
+| Tập đánh giá tiếng Việt (`v1-1488`, `sourceSha: ec5e7e5`) | Macro-F1 (`test` 330 / `challenge` 70) | Recall SEC và coverage–selective acc (`test`) | p50/p95 và RSS |
 | --- | --- | --- | --- |
 | E0 (`rule`) | `0.6211` / `0.4501` | Recall SEC `50.0%`; coverage `66.7%`, selective acc `80.91%` | `0.63 / 1.00 ms` |
-| E1 (`tfidf-lr@v1.0.1`, `tau=0.500`) | **`0.8490`** / **`0.7532`** *(OOF `0.795`)* | Recall SEC **`100.0%`** *(challenge `86.7%`)*; coverage `82.73%`, selective acc **`94.87%`** *(challenge `93.44%`)* | **`14.73 / 17.28 ms`**, **`155.4 MB`** |
-| E2 (PhoBERT) | Không mở (E1 đã đạt mục tiêu) | — | — |
+| E1 (`tfidf-lr@v1.0.1`, `tau=0.500`) | `0.8490` / `0.7532` *(OOF `0.795`)* | Recall SEC **`100.0%`** *(challenge `86.7%`)*; coverage `82.73%`, selective acc **`94.87%`** *(challenge `93.44%`)* | **`14.73 / 17.28 ms`**, **`155.4 MB`** |
+| **E1 (`tfidf-lr@v1.1.0`, `tau=0.428`, `v1-batch3-2038`, +550 `synthetic` train)** | **`0.9092`** / **`0.7832`** *(OOF `0.887`, ECE `0.171`)* | Recall SEC **`100.0%`** *(challenge `86.7%`)*; coverage **`93.94%`**, selective acc `93.87%` *(challenge **`98.39%`**)* | `16.4 / 21.4 ms`, `~155 MB` *(archive `3.96 MB`)* |
+| E2a (`phobert-frozen@e2a-v1`, `tau=0.500`) | `0.7431` / `0.5354` *(OOF `0.733`)* | Recall SEC `90.0%` *(challenge `100.0%`)*; coverage `61.8%`, selective acc `95.6%` | — |
+| E2b (`phobert-finetuned@e2b-v1`, `tau=0.500`) | `0.8861` / `0.7393` *(val `0.829`, ECE `0.112`)* | Recall SEC **`100.0%`** *(challenge **`100.0%`**)*; coverage `93.3%`, selective acc `89.9%` *(challenge `88.9%`)* | `156.6 / 172.5 ms` (CPU Colab), `3168 MB` *(process RSS sau train)* |
 
 ## 8. Việc dọn mã ai-service
 
