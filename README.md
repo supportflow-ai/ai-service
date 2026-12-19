@@ -1,68 +1,130 @@
 # SupportFlow AI Service
 
-Dịch vụ FastAPI không lưu trạng thái cung cấp API nội bộ (S2S) cho SupportFlow IT Service Desk: phân loại phiếu bằng mô hình học máy cục bộ (`ml`), chuẩn bị chỉ mục Knowledge (`local-e5`) và tổng hợp trích xuất RAG. Backend ASP.NET Core sở hữu dữ liệu nghiệp vụ, phân quyền, HITL, persistence và audit.
+Dịch vụ suy luận AI nội bộ (FastAPI, không lưu trạng thái) cho hệ thống **SupportFlow IT Service Desk**. Toàn bộ mô hình phân loại phiếu tiếng Việt (`TF-IDF + LogisticRegression`) và nhúng tri thức (`intfloat/multilingual-e5-small`) chạy **100% cục bộ trên CPU**, không gửi dữ liệu phiếu ra dịch vụ LLM bên ngoài.
 
-## Chỉ mục tài liệu
+- **Phân loại phiếu IT (11 danh mục + mức `High` Impact/Urgency)**: ứng viên `tfidf-lr@v1.1.0` ghim SHA-256 tại [ml-artifact.lock.json](ml-artifact.lock.json) — Test Macro-F1 `0.9092`, Coverage `93.9%`, Recall `SEC` `100%`, Challenge Macro-F1 `0.7832`, CPU p95 `21.4 ms`, gói nén `3.96 MB`.
+- **Chuẩn bị chỉ mục tri thức & RAG**: chia khối Markdown, tạo vector 384 chiều (`local-e5`) và tổng hợp trích dẫn phục vụ luồng `pgvector` ở Backend.
+- **Tách biệt an toàn (Stateless)**: không truy cập DB nghiệp vụ, không nhận JWT người dùng cuối, không ghi log nội dung phiếu hay token; xác thực qua S2S Bearer token.
 
-- Kiến trúc và hợp đồng: [kiến trúc AI Service](docs/architecture.md) · [đối chiếu Backend–AI](docs/backend-alignment.md) · [hợp đồng phân loại v1](contracts/ai/v1/README.md) · [bản ghim v1](contract.lock.json)
-- Mô hình và đánh giá: [kế hoạch classifier](docs/ml-classifier-plan.md) · [báo cáo so sánh E0/E1/E2](evaluation/reports/comparison-e0-e1-e2.md) · [đặc tả dataset](evaluation/DATASET.md) · [hướng dẫn train E1](training/README.md)
-- Knowledge & Embedding: [pipeline Knowledge](docs/knowledge-index-pipeline.md)
-- Quy trình làm việc: [cẩm nang chung](docs/team-handbook.md) · [quy tắc của kho](AGENTS.md)
+---
 
-## Trạng thái capability
+## Kiến trúc & cấu trúc thư mục
 
-| Capability | Trạng thái |
-| --- | --- |
-| Classification contract v1 & FastAPI endpoint | Có (`POST /v1/ticket-classifications`, Bearer S2S, giới hạn body 64 KiB) |
-| NoOp provider / controlled 503 | Có (mặc định trong `config.py` để fail-fast khi chưa cấu hình) |
-| Rule-based baseline (`rule`) | Category theo từ khóa (`OTHER` cho từ khóa máy chủ/hạ tầng) + rubric E0 (`High`-only cho Impact/Urgency, `score: null`) |
-| Model phân loại học máy (`ml`) | Ứng viên `tfidf-lr@v1.1.0` ghim tại [ml-artifact.lock.json](ml-artifact.lock.json) (đóng gói mặc định vào `/opt/ml-model` ở stage `embeddings`). Trên `test` (330 mẫu thật): Macro-F1 `0.9092`, Coverage `93.9%`, Selective Acc `93.9%`, Recall `SEC` `100%`; trên `challenge` (70 mẫu khó): Macro-F1 `0.7832`, Selective Acc `98.4%`; CPU p95 `21.4 ms`, archive `3.96 MB` |
-| Pipeline dữ liệu & khử PII | Có trong `training/data_pipeline/` (`pii.py`, dedup, split, quality gate 19 kiểm tra) |
-| Embedding CPU E5 & chuẩn bị chỉ mục Knowledge | Có (`POST /v1/knowledge-indexes:prepare`, `GET /health/embedding`, model `intfloat/multilingual-e5-small` 384 chiều); chờ Backend nối (`AI-09`) |
-| Truy vấn embedding & tổng hợp RAG | Có (`POST /v1/embeddings:query`, `POST /v1/rag:synthesize`); chờ Backend nối `pgvector` (`AI-09`) |
+Backend ASP.NET Core (`ai-it-service-desk`) sở hữu dữ liệu nghiệp vụ, phân quyền, vòng đời phiếu, Priority, HITL và audit. `ai-service` chỉ nhận request S2S và trả gợi ý/vector:
 
-## Chạy local
+```mermaid
+flowchart LR
+    BE["Backend ASP.NET Core\n(ai-it-service-desk)"] -->|"S2S Bearer (HTTP)"| API["FastAPI API\nsrc/supportflow_ai/api"]
+    API --> APP["Application Use Cases\napplication/"]
+    APP --> PORTS["Ports\nports/"]
+    ADAPT["Adapters (adapters/)\n• ml (tfidf-lr@v1.1.0)\n• rule / noop\n• local-e5 + chunker"] --> PORTS
+    APP --> DOM["Domain\ndomain/"]
+```
+
+```text
+ai-service/
+├── src/supportflow_ai/   # Mã nguồn runtime (api, application, domain, ports, adapters)
+├── contracts/ai/         # Hợp đồng phân loại v1 (ghim từ Backend) & hợp đồng Knowledge
+├── training/             # Pipeline dữ liệu (PII, dedup, split, quality gate) & trainer E1
+├── evaluation/           # Runner đánh giá, metrics, fixture smoke & báo cáo so sánh
+├── scripts/              # Tải artifact/model, kiểm tra hợp đồng, smoke test & benchmark
+├── tests/                # Kiểm thử unit, integration, contract & data pipeline
+└── docs/                 # Kiến trúc, đối chiếu Backend, kế hoạch ML & tài liệu dữ liệu
+```
+
+### Trạng thái capability
+
+| Capability | Trạng thái | Ghi chú |
+| --- | --- | --- |
+| Phân loại phiếu (`POST /v1/ticket-classifications`) | **Sẵn sàng** | Hợp đồng v1, Bearer S2S, body ≤ 64 KiB, hỗ trợ `ml` / `rule` / `noop` |
+| Mô hình ML cục bộ (`ml`) | **Sẵn sàng (`v1.1.0`)** | Đóng gói mặc định vào `/opt/ml-model` ở Docker stage `embeddings` |
+| Baseline luật (`rule`) & `noop` | **Sẵn sàng** | `rule` dùng từ khóa + rubric E0 (`High`-only, `score: null`); `noop` trả `503` |
+| Pipeline dữ liệu & khử PII | **Sẵn sàng** | `training/data_pipeline/` (`pii.py`, dedup, split, 19 cổng chất lượng) |
+| Chuẩn bị chỉ mục Knowledge (`local-e5`) | **Sẵn sàng phía AI** | `POST /v1/knowledge-indexes:prepare`, `GET /health/embedding`; chờ Backend nối (`AI-09`) |
+| Truy vấn embedding & tổng hợp RAG | **Sẵn sàng phía AI** | `POST /v1/embeddings:query`, `POST /v1/rag:synthesize`; chờ Backend nối `pgvector` (`AI-09`) |
+
+---
+
+## Bắt đầu nhanh (Quickstart)
+
+### Yêu cầu môi trường (Prerequisites)
+
+- **Python `>= 3.12`** (CI chạy trên Python `3.12`)
+- **Docker** *(chỉ cần khi build/chạy container hoặc kiểm thử `local-e5` đóng gói sẵn)*
+- **`GITHUB_TOKEN`** có quyền đọc Release *(chỉ cần khi tải artifact ML từ kho private)*
+
+### 1. Cài đặt & cấu hình `.env`
 
 ```bash
+git clone https://github.com/supportflow-ai/ai-service.git
+cd ai-service
+
 python -m venv .venv
-# Windows: .venv\Scripts\activate
-# Linux/macOS: source .venv/bin/activate
+# Windows PowerShell: .venv\Scripts\Activate.ps1
+# Linux/macOS:        source .venv/bin/activate
 
 python -m pip install -r requirements-runtime.lock -r requirements-ml.txt -e ".[dev]"
-cp .env.example .env
-# Sinh token riêng (>= 32 ký tự) và đặt vào SUPPORTFLOW_AI_SERVICE_TOKEN trong .env:
+cp .env.example .env   # PowerShell: Copy-Item .env.example .env
+```
+
+Sinh token dịch vụ (≥ 32 ký tự) và điền vào `SUPPORTFLOW_AI_SERVICE_TOKEN` trong `.env`:
+
+```bash
 python -c "import secrets; print(secrets.token_urlsafe(48))"
-# Tải artifact ML đã ghim (nếu chạy với SUPPORTFLOW_AI_CLASSIFIER_PROVIDER=ml):
+```
+
+### 2. Chạy với mô hình `ml` (khuyến nghị) hoặc `rule`
+
+- **Chế độ `rule` (nhanh, không cần tải model)**: `.env.example` đã để sẵn `SUPPORTFLOW_AI_CLASSIFIER_PROVIDER=rule`.
+- **Chế độ `ml` (`tfidf-lr@v1.1.0`)**: tải artifact đã ghim SHA-256 vào `./ml-artifact`:
+
+```bash
+# Đặt biến môi trường GITHUB_TOKEN trước nếu repo ở chế độ private
 python scripts/download_ml_artifact.py
+```
+
+Sau đó cập nhật 2 dòng trong `.env`:
+
+```dotenv
+SUPPORTFLOW_AI_CLASSIFIER_PROVIDER=ml
+SUPPORTFLOW_AI_CLASSIFIER_MODEL_DIR=./ml-artifact
+```
+
+- *(Tùy chọn)* **Bật `local-e5` ngoài Docker**: cài thêm PyTorch CPU và phụ thuộc embedding giống `Dockerfile`, rồi tải cache model về `./models`:
+
+```bash
+python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.9.0
+python -m pip install -r requirements-embeddings.txt
+python scripts/download_embedding_model.py --cache-dir ./models
+```
+
+Đặt `SUPPORTFLOW_AI_EMBEDDING_PROVIDER=local-e5` và `SUPPORTFLOW_AI_EMBEDDING_CACHE_DIR=./models` trong `.env`.
+
+### 3. Khởi động & kiểm tra hoạt động
+
+```bash
 uvicorn supportflow_ai.main:create_app --factory --reload --host 127.0.0.1 --port 8000
 ```
 
-PowerShell: `Copy-Item .env.example .env`.
+Kiểm tra readiness (kỳ vọng HTTP `200`) và gọi thử phân loại:
 
-### Các endpoint nội bộ
+```bash
+curl -s http://127.0.0.1:8000/health/ready
 
-```text
-POST /v1/ticket-classifications      (S2S, phân loại phiếu v1, body <= 64 KiB)
-POST /v1/knowledge-indexes:prepare   (S2S, chuẩn bị chỉ mục Knowledge, body <= 1 MiB)
-POST /v1/embeddings:query            (S2S, sinh vector truy vấn theo profileId, body <= 32 KiB)
-POST /v1/rag:synthesize              (S2S, tổng hợp trích xuất từ các chunk đã truy hồi, body <= 256 KiB)
-GET  /health/live
-GET  /health/ready
-GET  /health/embedding
+curl -s -X POST http://127.0.0.1:8000/v1/ticket-classifications \
+  -H "Authorization: Bearer <SUPPORTFLOW_AI_SERVICE_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "requestId": "00000000-0000-0000-0000-000000000001",
+    "ticketId": "00000000-0000-0000-0000-000000000002",
+    "ticketRevision": 1,
+    "inputHash": "e737e044b7ef976a6f2f2e97f1f2aaee633a2205cc16d051316bf2139d5dc02c",
+    "title": "VPN issue",
+    "description": "Cannot connect"
+  }'
 ```
 
-Request và response minh họa lấy từ [fixture phân loại v1](contracts/ai/v1/fixtures.json) với header `Authorization: Bearer <SUPPORTFLOW_AI_SERVICE_TOKEN>`:
-
-```json
-{
-  "requestId": "00000000-0000-0000-0000-000000000001",
-  "ticketId": "00000000-0000-0000-0000-000000000002",
-  "ticketRevision": 1,
-  "inputHash": "e737e044b7ef976a6f2f2e97f1f2aaee633a2205cc16d051316bf2139d5dc02c",
-  "title": "VPN issue",
-  "description": "Cannot connect"
-}
-```
+Phản hồi minh họa từ [contracts/ai/v1/fixtures.json](contracts/ai/v1/fixtures.json) (`rule` trả `"score": null`; `ml` trả xác suất đã hiệu chuẩn trong `[0, 1]`):
 
 ```json
 {
@@ -80,20 +142,44 @@ Request và response minh họa lấy từ [fixture phân loại v1](contracts/a
 }
 ```
 
-Chi tiết hợp đồng và readiness: [docs/architecture.md#contract-boundary](docs/architecture.md#contract-boundary).
+---
 
-### Cấu hình provider phân loại
+## API nội bộ & cấu hình môi trường
 
-| Biến môi trường | Mặc định (`config.py`) | Ghi chú |
+### Danh sách endpoint
+
+| Method & Path | Xác thực | Giới hạn body | Hợp đồng / Đặc tả |
+| --- | --- | --- | --- |
+| `POST /v1/ticket-classifications` | Bearer S2S | 64 KiB *(cấu hình)* | [contracts/ai/v1/README.md](contracts/ai/v1/README.md) · [fixtures.json](contracts/ai/v1/fixtures.json) |
+| `POST /v1/knowledge-indexes:prepare` | Bearer S2S | 1 MiB | [contracts/ai/knowledge-index/v1/openapi.json](contracts/ai/knowledge-index/v1/openapi.json) · [fixtures.json](contracts/ai/knowledge-index/v1/fixtures.json) |
+| `POST /v1/embeddings:query` | Bearer S2S | 32 KiB | [docs/architecture.md](docs/architecture.md) |
+| `POST /v1/rag:synthesize` | Bearer S2S | 256 KiB | [docs/architecture.md](docs/architecture.md) |
+| `GET /health/live` · `/health/ready` · `/health/embedding` | Không | — | Kiểm tra tiến trình, phân loại và embedding độc lập |
+
+### Bảng biến môi trường đầy đủ (`.env.example`)
+
+| Biến môi trường | Mặc định (`config.py`) | Mô tả |
 | --- | --- | --- |
-| `SUPPORTFLOW_AI_CLASSIFIER_PROVIDER` | `noop` *(image mặc định `ml`)* | `noop`, `rule` hoặc `ml` |
-| `SUPPORTFLOW_AI_CLASSIFIER_MODEL_DIR` | trống *(image `/opt/ml-model`)* | Bắt buộc khi provider là `ml` |
-| `SUPPORTFLOW_AI_ALLOW_DEV_STUB` | `false` | Chỉ cho phép trong `development` và `test` |
-| `SUPPORTFLOW_AI_CLASSIFIER_MAX_CONCURRENCY` | `2` | Số suy luận song song, từ 1 đến 16 |
-| `SUPPORTFLOW_AI_CLASSIFIER_MAX_QUEUE` | `8` | Số request chờ, từ 0 đến 256 (quá giới hạn trả `503 classifier_busy`) |
-| `SUPPORTFLOW_AI_CLASSIFIER_QUEUE_TIMEOUT_S` | `3.0` | Thời gian chờ tối đa trong hàng, trong khoảng `(0, 4]` giây |
+| `SUPPORTFLOW_AI_ENVIRONMENT` | `development` | `development`, `test`, `staging`, `production` |
+| `SUPPORTFLOW_AI_AUTH_ENABLED` | `true` | Chỉ cho phép `false` ở `development` và `test` |
+| `SUPPORTFLOW_AI_SERVICE_TOKEN` | **bắt buộc** | Bearer S2S chính (≥ 32 ký tự, không khoảng trắng đầu/cuối, cấm placeholder) |
+| `SUPPORTFLOW_AI_ADDITIONAL_SERVICE_TOKEN` | trống | Token thứ hai khi 1 runtime AI phục vụ chung nhiều môi trường Backend |
+| `SUPPORTFLOW_AI_CLASSIFIER_PROVIDER` | `noop` *(image: `ml`)* | `noop`, `rule` hoặc `ml` |
+| `SUPPORTFLOW_AI_CLASSIFIER_MODEL_DIR` | trống *(image: `/opt/ml-model`)* | Bắt buộc khi provider là `ml` |
+| `SUPPORTFLOW_AI_ALLOW_DEV_STUB` | `false` | Cho nạp artifact `dev-stub` (chỉ `development`/`test`) |
+| `SUPPORTFLOW_AI_CLASSIFIER_MAX_CONCURRENCY` | `2` | Số suy luận ML song song (`1..16`) |
+| `SUPPORTFLOW_AI_CLASSIFIER_MAX_QUEUE` | `8` | Độ sâu hàng chờ (`0..256`; quá tải trả `503 classifier_busy`) |
+| `SUPPORTFLOW_AI_CLASSIFIER_QUEUE_TIMEOUT_S` | `3.0` | Thời gian chờ tối đa trong hàng (`(0, 4]` giây) |
+| `SUPPORTFLOW_AI_EMBEDDING_PROVIDER` | `noop` | `noop` hoặc `local-e5` |
+| `SUPPORTFLOW_AI_EMBEDDING_CACHE_DIR` | trống *(image: `/opt/models`)* | Thư mục cache offline của `multilingual-e5-small` |
+| `SUPPORTFLOW_AI_LOG_LEVEL` | `INFO` | Mức log JSON có cấu trúc |
+| `SUPPORTFLOW_AI_MAX_REQUEST_BYTES` | `65536` | Giới hạn body phân loại (`1024..1048576` byte) |
 
-## Kiểm thử và đóng gói Docker
+---
+
+## Kiểm thử & đóng gói Docker
+
+Chạy bộ kiểm tra giống CI:
 
 ```bash
 ruff check .
@@ -103,22 +189,43 @@ python -m evaluation.run_classification
 python -m compileall -q src evaluation scripts
 ```
 
-`evaluation/sample-classification.jsonl` chỉ là smoke data, không phải gold set.
+*(Lưu ý: `evaluation/sample-classification.jsonl` chỉ là 11 mẫu smoke, không phải gold set).*
 
-- Tải và xác minh artifact trước khi build: `python scripts/download_ml_artifact.py`
-- Build image đầy đủ (`ml` + `local-e5`, stage cuối `embeddings`): `make docker-build`
-- Build riêng stage phân loại (`ml`): `docker build --target ml -t ghcr.io/supportflow-ai/ai-service:ml-local .`
-- CI trên `staging` tự động build, kiểm thử HTTP trong container (`rule`, `noop`, `ml`, `local-e5`) và publish image bất biến lên GHCR theo digest. Việc triển khai lên môi trường dùng chung thực hiện qua workflow bên `supportflow-ai-infra`.
+Build image Docker cục bộ (tải artifact vào `ml-artifact/` trước khi build):
 
-## Thêm provider mới
+```bash
+python scripts/download_ml_artifact.py
 
-1. Triển khai `TicketClassifier` trong `src/supportflow_ai/adapters/classifiers/`;
-2. Giữ đầu ra trong domain `ClassificationPrediction`;
-3. Đăng ký provider trong `bootstrap.py`;
-4. Thêm contract/integration tests và benchmark trên cùng tập đánh giá trước khi chọn làm mặc định.
+# Image đầy đủ (stage cuối `embeddings`: có sẵn ml-artifact + local-e5, mặc định provider=ml)
+docker build -t ghcr.io/supportflow-ai/ai-service:local .
 
-## Bảo mật
+# Hoặc chỉ build stage phân loại nhẹ (`ml`, không kèm torch/embeddings)
+docker build --target ml -t ghcr.io/supportflow-ai/ai-service:ml-local .
+```
 
-- Không truyền end-user JWT sang AI Service; không cấp credential DB nghiệp vụ; không log `title`/`description`/`content`/vector/token.
-- Xác thực S2S mặc định bật và **không có token mặc định**; chỉ `development`/`test` mới cho phép tắt auth. Giới hạn body mặc định 64 KiB.
-- Runtime AI dùng chung hỗ trợ thêm `SUPPORTFLOW_AI_ADDITIONAL_SERVICE_TOKEN` (khác token chính, ≥ 32 ký tự, không khoảng trắng đầu/cuối, nạp qua secret ngoài Git). Đặt dịch vụ trong mạng nội bộ, không mở cổng công khai.
+CI trên nhánh `staging` tự động chạy smoke HTTP trong container (`rule`, `noop`, `ml` và `ml` + `local-e5`) và phát hành image bất biến theo digest lên GHCR. Việc bật/triển khai lên server dùng chung thực hiện qua repo `supportflow-ai-infra`.
+
+---
+
+## Bảo mật & đóng góp
+
+### Nguyên tắc bảo mật
+- Không truyền end-user JWT sang AI Service; không cấp credential database nghiệp vụ.
+- Không ghi log `title`, `description`, `content`, vector hoặc token.
+- Xác thực mặc định bật, không có secret mặc định; luôn đặt dịch vụ trong mạng nội bộ (không mở cổng công khai).
+
+### Quy trình đóng góp & mở rộng provider
+- Luồng nhánh chuẩn: tạo nhánh từ `dev` → mở PR vào `dev` → ghép `dev → staging → main` (chi tiết quy ước commit, PR và ranh giới liên kho xem tại [AGENTS.md](AGENTS.md) và [docs/team-handbook.md](docs/team-handbook.md)).
+- Thêm provider phân loại mới: triển khai `TicketClassifier` trong `src/supportflow_ai/adapters/classifiers/`, giữ đầu ra trong `ClassificationPrediction`, đăng ký tại `bootstrap.py`, bổ sung test và benchmark trên cùng tập đánh giá.
+
+---
+
+## Tài liệu chuyên sâu
+
+- **Kiến trúc & tích hợp**: [docs/architecture.md](docs/architecture.md) · [docs/backend-alignment.md](docs/backend-alignment.md) · [contract.lock.json](contract.lock.json)
+- **Huấn luyện & đánh giá ML**: [docs/ml-classifier-plan.md](docs/ml-classifier-plan.md) · [evaluation/reports/comparison-e0-e1-e2.md](evaluation/reports/comparison-e0-e1-e2.md) · [evaluation/DATASET.md](evaluation/DATASET.md) · [training/README.md](training/README.md)
+- **Knowledge & dữ liệu**: [docs/knowledge-index-pipeline.md](docs/knowledge-index-pipeline.md) · [docs/data/taxonomy.md](docs/data/taxonomy.md) · [docs/data/data_pipeline_runbook.md](docs/data/data_pipeline_runbook.md)
+
+## Giấy phép (License)
+
+Dự án nội bộ thuộc tổ chức **SupportFlow AI** — hiện chưa phát hành tệp `LICENSE` công khai (`[CẦN BỔ SUNG]` nếu mở mã nguồn).

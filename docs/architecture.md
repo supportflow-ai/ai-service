@@ -18,7 +18,7 @@ main.py       create_app: gọi bootstrap, gắn middleware, handler lỗi, rout
 
 `domain`, `application`, `ports` không import FastAPI, Starlette, torch, transformers, `api`, `adapters` hay `config`; gói `supportflow_ai` không import `evaluation` hay `training`. Ranh giới này được cưỡng chế bởi `tests/unit/test_architecture_boundaries.py`.
 
-## 2. Ranh giới hợp đồng và API nội bộ {#contract-boundary}
+## 2. Ranh giới hợp đồng và API nội bộ
 
 Mọi POST dưới đây dùng Bearer dịch vụ (S2S, không nhận end-user JWT) và có giới hạn kích thước body ở tầng ASGI (`LimitRequestBodyMiddleware`):
 
