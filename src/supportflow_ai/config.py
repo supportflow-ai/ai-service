@@ -48,8 +48,8 @@ class Settings(BaseSettings):
         if self.additional_service_token is not None:
             if not self.auth_enabled:
                 raise ValueError("Additional service token requires authentication.")
-            if self.staging_classifier_provider is None or self.production_classifier_provider is None:
-                raise ValueError("Both environment-specific classifier providers are required for shared-token routing.")
+            if (self.staging_classifier_provider is None) != (self.production_classifier_provider is None):
+                raise ValueError("Staging and Production classifier providers must be configured together.")
         if self.auth_enabled:
             if self.service_token is None:
                 raise ValueError("A primary service token is required when auth is enabled.")
