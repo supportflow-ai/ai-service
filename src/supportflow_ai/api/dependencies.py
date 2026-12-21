@@ -18,5 +18,7 @@ async def authorize_service(
 
 def get_classify_ticket(request: Request) -> ClassifyTicket:
     caller = getattr(request.state, "service_caller", "development")
+    if caller == "development":
+        return request.app.state.classify_ticket
     classifiers = request.app.state.classify_ticket_by_caller
     return classifiers.get(caller, classifiers["default"])
