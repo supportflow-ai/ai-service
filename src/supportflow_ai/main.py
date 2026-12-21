@@ -65,6 +65,7 @@ def create_app(
     app.state.classify_ticket_by_caller = {
         caller: ClassifyTicket(provider) for caller, provider in classifier_by_caller.items()
     }
+    app.state.classify_ticket = app.state.classify_ticket_by_caller["default"]
     if index_preparer is None:
         index_preparer = build_knowledge_index_preparer(settings)
     app.state.prepare_knowledge_index = index_preparer
