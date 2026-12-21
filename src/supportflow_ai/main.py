@@ -21,10 +21,14 @@ from supportflow_ai.observability.logging import configure_logging
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     yield
-    # Provider có tài nguyên (executor) cần đóng khi tắt; NoOp và rule không có close().
-    close = getattr(app.state.classifier, "close", None)
-    if close is not None:
-        close()
+    seen: set[int] = set()
+    for classifier in app.state.classifiers:
+        if id(classifier) in seen:
+            continue
+        seen.add(id(classifier))
+        close = getattr(classifier, "close", None)
+        if close is not None:
+            close()
 
 
 def create_app(
@@ -32,20 +36,44 @@ def create_app(
 ) -> FastAPI:
     settings = settings if settings is not None else get_settings()
     configure_logging(settings.log_level)
-    classifier = build_classifier(settings)
     hide_docs = settings.environment in {"staging", "production"}
 
-    app = FastAPI(
-        title="SupportFlow AI Service",
-        version="0.1.1",
-        docs_url=None if hide_docs else "/docs",
-        openapi_url=None if hide_docs else "/openapi.json",
-        redoc_url=None,
-        lifespan=_lifespan,
+    has_environment_routing = (
+        settings.additional_service_token is not None
+        and settings.staging_classifier_provider is not None
     )
+    if has_environment_routing:
+        staging_settings = settings.model_copy(
+            update={"classifier_provider": settings.staging_classifier_provider}
+        )
+        production_settings = settings.model_copy(
+            update={"classifier_provider": settings.production_classifier_provider}
+        )
+        staging_classifier = build_classifier(staging_settings)
+        production_classifier = build_classifier(production_settings)
+        classifier_by_caller = {
+            "staging": staging_classifier, "production": production_classifier,
+            "default": production_classifier,
+        }
+        classifiers = (staging_classifier, production_classifier)
+        health_classifier = production_classifier
+    else:
+        classifier = build_classifier(settings)
+        classifier_by_caller = {"default": classifier, "development": classifier}
+        classifiers = (classifier,)
+        health_classifier = classifier
+
+    app = FastAPI(title="SupportFlow AI Service", version="0.1.1",
+                  docs_url=None if hide_docs else "/docs",
+                  openapi_url=None if hide_docs else "/openapi.json",
+                  redoc_url=None, lifespan=_lifespan)
     app.state.settings = settings
-    app.state.classifier = classifier
-    app.state.classify_ticket = ClassifyTicket(classifier)
+    app.state.classifiers = classifiers
+    app.state.classifier = health_classifier
+    app.state.classify_ticket_by_caller = {
+        caller: ClassifyTicket(provider) for caller, provider in classifier_by_caller.items()
+    }
+    app.state.classify_ticket = app.state.classify_ticket_by_caller["default"]
     if index_preparer is None:
         index_preparer = build_knowledge_index_preparer(settings)
     app.state.prepare_knowledge_index = index_preparer
@@ -56,9 +84,3 @@ def create_app(
     app.include_router(knowledge_router)
     app.include_router(rag_router)
     return app
-
-
-# Intentionally no eager `app = create_app()` import side effect.
-# Run with: uvicorn supportflow_ai.main:create_app --factory
-# This ensures security settings are validated when the server boots,
-# while tests can explicitly construct an app with test-only settings.

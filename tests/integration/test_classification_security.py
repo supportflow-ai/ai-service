@@ -178,7 +178,10 @@ async def test_dual_auth_always_checks_both_tokens(value, monkeypatch):
         service_token=TOKEN,
         additional_service_token=SECONDARY_TOKEN,
     )
-    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(settings=settings)))
+    request = SimpleNamespace(
+        app=SimpleNamespace(state=SimpleNamespace(settings=settings)),
+        state=SimpleNamespace(),
+    )
     calls = []
     compare = auth.secrets.compare_digest
 
