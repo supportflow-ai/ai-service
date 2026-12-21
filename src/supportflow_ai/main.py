@@ -38,7 +38,7 @@ def create_app(
     configure_logging(settings.log_level)
     hide_docs = settings.environment in {"staging", "production"}
 
-    if settings.additional_service_token is not None:
+    if settings.additional_service_token is not None and settings.staging_classifier_provider is not None:
         staging_settings = settings.model_copy(update={"classifier_provider": settings.staging_classifier_provider})
         production_settings = settings.model_copy(update={"classifier_provider": settings.production_classifier_provider})
         staging_classifier = build_classifier(staging_settings)
