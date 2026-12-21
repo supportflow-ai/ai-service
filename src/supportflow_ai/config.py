@@ -7,7 +7,9 @@ from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from supportflow_ai.adapters.classifiers.ml.inference import (
-    MAX_CONCURRENCY_LIMIT, MAX_QUEUE_LIMIT, MAX_QUEUE_TIMEOUT_S,
+    MAX_CONCURRENCY_LIMIT,
+    MAX_QUEUE_LIMIT,
+    MAX_QUEUE_TIMEOUT_S,
 )
 
 _UNSAFE_TOKENS = {"replace-with-a-long-random-service-token", "changeme", "your-token"}
@@ -36,7 +38,11 @@ class Settings(BaseSettings):
 
     @property
     def accepted_service_tokens(self) -> tuple[SecretStr, ...]:
-        return tuple(t for t in (self.service_token, self.additional_service_token) if t is not None)
+        return tuple(
+            token
+            for token in (self.service_token, self.additional_service_token)
+            if token is not None
+        )
 
     @model_validator(mode="after")
     def validate_security(self) -> Settings:
@@ -48,21 +54,45 @@ class Settings(BaseSettings):
         if self.additional_service_token is not None:
             if not self.auth_enabled:
                 raise ValueError("Additional service token requires authentication.")
-            if (self.staging_classifier_provider is None) != (self.production_classifier_provider is None):
-                raise ValueError("Staging and Production classifier providers must be configured together.")
+            providers_configured = (
+                self.staging_classifier_provider is not None
+                and self.production_classifier_provider is not None
+            )
+            providers_missing = (
+                self.staging_classifier_provider is None
+                and self.production_classifier_provider is None
+            )
+            if not (providers_configured or providers_missing):
+                raise ValueError(
+                    "Staging and Production classifier providers must be configured together."
+                )
         if self.auth_enabled:
             if self.service_token is None:
                 raise ValueError("A primary service token is required when auth is enabled.")
-            tokens = [t.get_secret_value() for t in (self.service_token, self.additional_service_token) if t is not None]
+            tokens = [
+                token.get_secret_value()
+                for token in (self.service_token, self.additional_service_token)
+                if token is not None
+            ]
             for token in tokens:
-                if token != token.strip() or len(token.strip()) < 32 or token.casefold() in _UNSAFE_TOKENS:
-                    raise ValueError("Provide non-placeholder service tokens at least 32 characters long.")
+                if (
+                    token != token.strip()
+                    or len(token.strip()) < 32
+                    or token.casefold() in _UNSAFE_TOKENS
+                ):
+                    raise ValueError(
+                        "Provide non-placeholder service tokens at least 32 characters long."
+                    )
             if len(tokens) != len(set(tokens)):
                 raise ValueError("Service tokens must be unique.")
         return self
 
     def _validate_classifier(self) -> None:
-        providers = (self.classifier_provider, self.staging_classifier_provider, self.production_classifier_provider)
+        providers = (
+            self.classifier_provider,
+            self.staging_classifier_provider,
+            self.production_classifier_provider,
+        )
         if "ml" in providers and not self.classifier_model_dir:
             raise ValueError("classifier_model_dir is required when any classifier provider is ml.")
         if not 1 <= self.classifier_max_concurrency <= MAX_CONCURRENCY_LIMIT:
