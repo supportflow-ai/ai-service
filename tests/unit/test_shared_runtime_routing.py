@@ -1,0 +1,119 @@
+from types import SimpleNamespace
+
+import pytest
+from fastapi import Request
+from fastapi.security import HTTPAuthorizationCredentials
+
+from supportflow_ai.api.auth import require_service_bearer
+from supportflow_ai.api.dependencies import get_classify_ticket
+from supportflow_ai.config import Settings
+from supportflow_ai.main import create_app
+
+STAGING_TOKEN = "synthetic-staging-token-at-least-32-characters"
+PRODUCTION_TOKEN = "synthetic-production-token-at-least-32-characters"
+
+
+class FakeClassifier:
+    def __init__(self, name: str):
+        self.name = name
+        self.ready = True
+
+
+def _request(settings: Settings) -> Request:
+    app = SimpleNamespace(state=SimpleNamespace(settings=settings))
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": "/v1/ticket-classifications",
+        "raw_path": b"/v1/ticket-classifications",
+        "query_string": b"",
+        "headers": [],
+        "server": ("test", 80),
+        "client": ("test", 1000),
+        "app": app,
+    }
+    return Request(scope)
+
+
+@pytest.fixture
+def shared_settings() -> Settings:
+    return Settings(
+        _env_file=None,
+        environment="production",
+        service_token=STAGING_TOKEN,
+        additional_service_token=PRODUCTION_TOKEN,
+        staging_classifier_provider="ml",
+        production_classifier_provider="rule",
+        classifier_model_dir="/opt/ml-model",
+        embedding_provider="noop",
+    )
+
+
+@pytest.mark.asyncio
+async def test_staging_token_is_identified_without_trusting_headers(shared_settings):
+    request = _request(shared_settings)
+    credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials=STAGING_TOKEN)
+
+    await require_service_bearer(request, credentials)
+
+    assert request.state.service_caller == "staging"
+
+
+@pytest.mark.asyncio
+async def test_production_token_is_identified_as_production(shared_settings):
+    request = _request(shared_settings)
+    credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials=PRODUCTION_TOKEN)
+
+    await require_service_bearer(request, credentials)
+
+    assert request.state.service_caller == "production"
+
+
+@pytest.mark.asyncio
+async def test_invalid_token_is_rejected(shared_settings):
+    from fastapi import HTTPException
+
+    request = _request(shared_settings)
+    credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials="x" * 40)
+
+    with pytest.raises(HTTPException) as error:
+        await require_service_bearer(request, credentials)
+
+    assert error.value.status_code == 401
+    assert error.value.detail == {"code": "invalid_service_credential"}
+
+
+def test_shared_runtime_builds_staging_ml_and_production_rule(monkeypatch, shared_settings):
+    built = []
+
+    def fake_build(settings):
+        classifier = FakeClassifier(settings.classifier_provider)
+        built.append(classifier.name)
+        return classifier
+
+    monkeypatch.setattr("supportflow_ai.main.build_classifier", fake_build)
+    app = create_app(shared_settings)
+
+    assert built == ["ml", "rule"]
+    assert len(app.state.classifiers) == 2
+    assert app.state.classify_ticket_by_caller["staging"]._classifier.name == "ml"
+    assert app.state.classify_ticket_by_caller["production"]._classifier.name == "rule"
+
+
+@pytest.mark.asyncio
+async def test_classifier_dependency_uses_authenticated_caller(shared_settings):
+    request = _request(shared_settings)
+    request.app.state.classify_ticket_by_caller = {
+        "staging": SimpleNamespace(name="staging-use-case"),
+        "production": SimpleNamespace(name="production-use-case"),
+        "default": SimpleNamespace(name="default-use-case"),
+    }
+
+    request.state.service_caller = "staging"
+    assert get_classify_ticket(request).name == "staging-use-case"
+
+    request.state.service_caller = "production"
+    assert get_classify_ticket(request).name == "production-use-case"
