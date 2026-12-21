@@ -17,19 +17,30 @@ async def require_service_bearer(
         request.state.service_caller = "development"
         return
     if credentials is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
-                            detail={"code": "invalid_service_credential"},
-                            headers={"WWW-Authenticate": "Bearer"})
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "invalid_service_credential"},
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
     valid_scheme = credentials.scheme.casefold() == "bearer"
     supplied = credentials.credentials.encode("utf-8")
-    staging = settings.service_token.get_secret_value().encode("utf-8") if settings.service_token else b""
-    production = (settings.additional_service_token.get_secret_value().encode("utf-8")
-                  if settings.additional_service_token else b"")
+    staging = (
+        settings.service_token.get_secret_value().encode("utf-8")
+        if settings.service_token
+        else b""
+    )
+    production = (
+        settings.additional_service_token.get_secret_value().encode("utf-8")
+        if settings.additional_service_token
+        else b""
+    )
     is_staging = secrets.compare_digest(supplied, staging)
     is_production = secrets.compare_digest(supplied, production) if production else False
     if not valid_scheme or not (is_staging or is_production):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
-                            detail={"code": "invalid_service_credential"},
-                            headers={"WWW-Authenticate": "Bearer"})
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "invalid_service_credential"},
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     request.state.service_caller = "staging" if is_staging else "production"
