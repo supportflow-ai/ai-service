@@ -1,12 +1,12 @@
 from fastapi import APIRouter, Request, status
 from fastapi.responses import JSONResponse
 
-router = APIRouter()
+router = APIRouter(tags=["health"])
 
 
 @router.get("/health/live")
 async def live() -> dict[str, str]:
-    return {"status": "live"}
+    return {"status": "ok"}
 
 
 @router.get("/health/ready")
