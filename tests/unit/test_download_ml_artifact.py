@@ -75,6 +75,7 @@ def test_download_verifies_and_reports_pinned_model_provenance(tmp_path):
         {"version": "v9.9.9"},
         {"status": "approved"},
         {"sourceSha": "not-a-git-sha"},
+        {"sourceSha": "d" * 40},
         {"dataset": {"version": "", "sha256": "b" * 64}},
         {"dataset": {"version": "dataset-v1", "sha256": "not-a-sha"}},
     ],
