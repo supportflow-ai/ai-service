@@ -94,8 +94,11 @@ def _verify_lock_and_manifest(lock: dict, manifest: dict) -> None:
     for key, expected in expected_identity.items():
         if manifest.get(key) != expected:
             raise RuntimeError(f"Manifest {key} không khớp ml-artifact.lock.json.")
-    if not _GIT_SHA.fullmatch(str(manifest.get("sourceSha", ""))):
+    manifest_source_sha = manifest.get("sourceSha")
+    if not _GIT_SHA.fullmatch(str(manifest_source_sha or "")):
         raise RuntimeError("sourceSha trong manifest không hợp lệ.")
+    if manifest_source_sha != lock["sourceSha"]:
+        raise RuntimeError("sourceSha trong manifest không khớp sourceSha đã ghim trong lock.")
     dataset = manifest.get("dataset")
     if (
         not isinstance(dataset, dict)
