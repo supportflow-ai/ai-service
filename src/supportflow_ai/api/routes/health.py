@@ -14,8 +14,13 @@ async def ready(request: Request):
     classifiers = request.app.state.classifiers
     not_ready = [classifier.name for classifier in classifiers if not classifier.ready]
     if not_ready:
+        if len(classifiers) == 1:
+            return JSONResponse(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                                content={"status": "degraded", "classifier": classifiers[0].name})
         return JSONResponse(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                             content={"status": "degraded", "classifiers_not_ready": not_ready})
+    if len(classifiers) == 1:
+        return {"status": "ready", "classifier": classifiers[0].name}
     return {"status": "ready", "classifiers": sorted({c.name for c in classifiers})}
 
 
