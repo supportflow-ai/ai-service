@@ -47,7 +47,7 @@ def _fixture(tmp_path, *, manifest_override=None, archive_override=None):
         "modelName": "tfidf-lr",
         "modelVersion": "v1.1.0",
         "status": "candidate",
-        "sourceSha": "c" * 40,
+        "sourceSha": "a" * 40,
         "manifestFiles": manifest["files"],
     }
     lock_path = tmp_path / "lock.json"
