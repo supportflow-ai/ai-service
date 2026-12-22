@@ -84,7 +84,7 @@ async def test_invalid_token_is_rejected(shared_settings):
     assert error.value.detail == {"code": "invalid_service_credential"}
 
 
-def test_shared_runtime_builds_staging_rule_and_ml_plus_production_rule(monkeypatch, shared_settings):
+def test_shared_runtime_builds_both_profiles_and_production_rule(monkeypatch, shared_settings):
     built = []
 
     def fake_build(settings):
