@@ -121,6 +121,7 @@ def test_staging_only_runtime_builds_both_profiles_without_production_token(monk
         return classifier
 
     monkeypatch.setattr("supportflow_ai.main.build_classifier", fake_build)
+    monkeypatch.setattr("supportflow_ai.main.build_knowledge_index_preparer", lambda _: object())
     app = create_app(settings)
 
     assert built == ["ml", "rule"]
@@ -149,8 +150,14 @@ def test_staging_can_select_rule_or_ml_using_authenticated_token(shared_settings
 
     assert get_classify_ticket(request).name == "rule-use-case"
 
-    request.scope["headers"] = [(b"x-supportflow-classifier", b"ml")]
-    assert get_classify_ticket(request).name == "ml-use-case"
+    ml_request = _request(
+        shared_settings,
+        headers=[(b"x-supportflow-classifier", b"ml")],
+    )
+    ml_request.app.state.classify_ticket_by_profile = request.app.state.classify_ticket_by_profile
+    ml_request.app.state.classify_ticket_by_caller = request.app.state.classify_ticket_by_caller
+    ml_request.state.service_caller = "staging"
+    assert get_classify_ticket(ml_request).name == "ml-use-case"
 
 
 def test_staging_rejects_unknown_classifier_profile(shared_settings):
