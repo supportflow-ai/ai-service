@@ -53,7 +53,7 @@ def _staging_classifier_profiles(settings: Settings):
     unique_classifiers = tuple({
         id(item): item for item in (staging_classifier, rule_classifier, ml_classifier)
     }.values())
-    return staging_classifier, profiles, unique_classifiers
+    return staging_classifier, rule_classifier, profiles, unique_classifiers
 
 
 def create_app(
@@ -74,13 +74,19 @@ def create_app(
     )
 
     if has_shared_environment_routing:
-        staging_classifier, staging_profiles, staging_instances = (
+        staging_classifier, staging_rule, staging_profiles, staging_instances = (
             _staging_classifier_profiles(settings)
         )
-        production_settings = settings.model_copy(
-            update={"classifier_provider": settings.production_classifier_provider}
-        )
-        production_classifier = build_classifier(production_settings)
+        if settings.production_classifier_provider == "rule":
+            production_classifier = staging_rule
+        elif settings.production_classifier_provider == settings.staging_classifier_provider:
+            production_classifier = staging_classifier
+        else:
+            production_settings = settings.model_copy(
+                update={"classifier_provider": settings.production_classifier_provider}
+            )
+            production_classifier = build_classifier(production_settings)
+
         classifier_by_caller = {
             "staging": staging_classifier,
             "production": production_classifier,
@@ -92,7 +98,7 @@ def create_app(
         }.values())
         health_classifier = production_classifier
     elif has_staging_only_profiles:
-        staging_classifier, staging_profiles, classifiers = (
+        staging_classifier, _, staging_profiles, classifiers = (
             _staging_classifier_profiles(settings)
         )
         classifier_by_caller = {
@@ -103,7 +109,12 @@ def create_app(
         health_classifier = staging_classifier
     else:
         classifier = build_classifier(settings)
-        classifier_by_caller = {"default": classifier, "development": classifier}
+        classifier_by_caller = {
+            "staging": classifier,
+            "production": classifier,
+            "default": classifier,
+            "development": classifier,
+        }
         classifier_by_profile = {}
         classifiers = (classifier,)
         health_classifier = classifier
