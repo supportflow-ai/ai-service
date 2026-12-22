@@ -31,6 +31,31 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
             close()
 
 
+def _staging_classifier_profiles(settings: Settings):
+    staging_settings = settings.model_copy(
+        update={"classifier_provider": settings.staging_classifier_provider}
+    )
+    staging_classifier = build_classifier(staging_settings)
+    rule_classifier = (
+        staging_classifier
+        if settings.staging_classifier_provider == "rule"
+        else build_classifier(settings.model_copy(update={"classifier_provider": "rule"}))
+    )
+    ml_classifier = (
+        staging_classifier
+        if settings.staging_classifier_provider == "ml"
+        else build_classifier(settings.model_copy(update={"classifier_provider": "ml"}))
+    )
+    profiles = {
+        "rule": ClassifyTicket(rule_classifier),
+        "ml": ClassifyTicket(ml_classifier),
+    }
+    unique_classifiers = tuple({
+        id(item): item for item in (staging_classifier, rule_classifier, ml_classifier)
+    }.values())
+    return staging_classifier, profiles, unique_classifiers
+
+
 def create_app(
     settings: Settings | None = None, *, index_preparer: PrepareKnowledgeIndex | None = None,
 ) -> FastAPI:
@@ -38,54 +63,44 @@ def create_app(
     configure_logging(settings.log_level)
     hide_docs = settings.environment in {"staging", "production"}
 
-    has_environment_routing = (
+    has_shared_environment_routing = (
         settings.additional_service_token is not None
         and settings.staging_classifier_provider is not None
     )
-    if has_environment_routing:
-        staging_settings = settings.model_copy(
-            update={"classifier_provider": settings.staging_classifier_provider}
+    has_staging_only_profiles = (
+        settings.environment == "staging"
+        and settings.additional_service_token is None
+        and settings.staging_classifier_provider is not None
+    )
+
+    if has_shared_environment_routing:
+        staging_classifier, staging_profiles, staging_instances = (
+            _staging_classifier_profiles(settings)
         )
         production_settings = settings.model_copy(
             update={"classifier_provider": settings.production_classifier_provider}
         )
-        staging_classifier = build_classifier(staging_settings)
         production_classifier = build_classifier(production_settings)
-
-        # Staging may explicitly select either provider. Reuse an existing Rule
-        # instance when Production also uses Rule; never expose this selector to Production.
-        if settings.production_classifier_provider == "rule":
-            staging_rule_classifier = production_classifier
-        elif settings.staging_classifier_provider == "rule":
-            staging_rule_classifier = staging_classifier
-        else:
-            staging_rule_classifier = build_classifier(
-                settings.model_copy(update={"classifier_provider": "rule"})
-            )
-        staging_ml_classifier = (
-            staging_classifier
-            if settings.staging_classifier_provider == "ml"
-            else build_classifier(settings.model_copy(update={"classifier_provider": "ml"}))
-        )
-
         classifier_by_caller = {
             "staging": staging_classifier,
             "production": production_classifier,
             "default": production_classifier,
         }
-        classifier_by_profile = {
-            "staging": {
-                "rule": ClassifyTicket(staging_rule_classifier),
-                "ml": ClassifyTicket(staging_ml_classifier),
-            }
-        }
+        classifier_by_profile = {"staging": staging_profiles}
         classifiers = tuple({
-            id(item): item for item in (
-                staging_classifier, production_classifier,
-                staging_rule_classifier, staging_ml_classifier,
-            )
+            id(item): item for item in (*staging_instances, production_classifier)
         }.values())
         health_classifier = production_classifier
+    elif has_staging_only_profiles:
+        staging_classifier, staging_profiles, classifiers = (
+            _staging_classifier_profiles(settings)
+        )
+        classifier_by_caller = {
+            "staging": staging_classifier,
+            "default": staging_classifier,
+        }
+        classifier_by_profile = {"staging": staging_profiles}
+        health_classifier = staging_classifier
     else:
         classifier = build_classifier(settings)
         classifier_by_caller = {"default": classifier, "development": classifier}
