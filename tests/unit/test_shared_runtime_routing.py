@@ -103,6 +103,33 @@ def test_shared_runtime_builds_staging_rule_and_ml_plus_production_rule(monkeypa
     assert app.state.classify_ticket_by_profile["staging"]["ml"]._classifier.name == "ml"
 
 
+def test_staging_only_runtime_builds_both_profiles_without_production_token(monkeypatch):
+    settings = Settings(
+        _env_file=None,
+        environment="staging",
+        service_token=STAGING_TOKEN,
+        staging_classifier_provider="ml",
+        classifier_model_dir="/opt/ml-model",
+        embedding_provider="local-e5",
+        embedding_cache_dir="/opt/models",
+    )
+    built = []
+
+    def fake_build(provider_settings):
+        classifier = FakeClassifier(provider_settings.classifier_provider)
+        built.append(classifier.name)
+        return classifier
+
+    monkeypatch.setattr("supportflow_ai.main.build_classifier", fake_build)
+    app = create_app(settings)
+
+    assert built == ["ml", "rule"]
+    assert app.state.classify_ticket_by_caller["staging"]._classifier.name == "ml"
+    assert app.state.classify_ticket_by_profile["staging"]["rule"]._classifier.name == "rule"
+    assert app.state.classify_ticket_by_profile["staging"]["ml"]._classifier.name == "ml"
+    assert app.state.classifier is app.state.classifiers[0]
+
+
 def test_staging_can_select_rule_or_ml_using_authenticated_token(shared_settings):
     request = _request(
         shared_settings,
