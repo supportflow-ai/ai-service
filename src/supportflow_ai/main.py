@@ -51,15 +51,45 @@ def create_app(
         )
         staging_classifier = build_classifier(staging_settings)
         production_classifier = build_classifier(production_settings)
+
+        # Staging may explicitly select either provider. Reuse an existing Rule
+        # instance when Production also uses Rule; never expose this selector to Production.
+        if settings.production_classifier_provider == "rule":
+            staging_rule_classifier = production_classifier
+        elif settings.staging_classifier_provider == "rule":
+            staging_rule_classifier = staging_classifier
+        else:
+            staging_rule_classifier = build_classifier(
+                settings.model_copy(update={"classifier_provider": "rule"})
+            )
+        staging_ml_classifier = (
+            staging_classifier
+            if settings.staging_classifier_provider == "ml"
+            else build_classifier(settings.model_copy(update={"classifier_provider": "ml"}))
+        )
+
         classifier_by_caller = {
-            "staging": staging_classifier, "production": production_classifier,
+            "staging": staging_classifier,
+            "production": production_classifier,
             "default": production_classifier,
         }
-        classifiers = (staging_classifier, production_classifier)
+        classifier_by_profile = {
+            "staging": {
+                "rule": ClassifyTicket(staging_rule_classifier),
+                "ml": ClassifyTicket(staging_ml_classifier),
+            }
+        }
+        classifiers = tuple({
+            id(item): item for item in (
+                staging_classifier, production_classifier,
+                staging_rule_classifier, staging_ml_classifier,
+            )
+        }.values())
         health_classifier = production_classifier
     else:
         classifier = build_classifier(settings)
         classifier_by_caller = {"default": classifier, "development": classifier}
+        classifier_by_profile = {}
         classifiers = (classifier,)
         health_classifier = classifier
 
@@ -73,6 +103,7 @@ def create_app(
     app.state.classify_ticket_by_caller = {
         caller: ClassifyTicket(provider) for caller, provider in classifier_by_caller.items()
     }
+    app.state.classify_ticket_by_profile = classifier_by_profile
     app.state.classify_ticket = app.state.classify_ticket_by_caller["default"]
     if index_preparer is None:
         index_preparer = build_knowledge_index_preparer(settings)
