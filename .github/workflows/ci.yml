@@ -132,18 +132,29 @@ jobs:
           status, embedding = get_json("/health/embedding")
           assert status == 200 and embedding == {"status": "ready"}, embedding
 
-          payload = {
-              "requestId": "00000000-0000-0000-0000-000000000001",
-              "ticketId": "00000000-0000-0000-0000-000000000002",
-              "ticketRevision": 1,
-              "inputHash": "e737e044b7ef976a6f2f2e97f1f2aaee633a2205cc16d051316bf2139d5dc02c",
-              "title": "VPN bi rot ket noi",
-              "description": "Bat VPN tu nha cu 5 phut la ngat.",
-          }
-          for caller, token in (
-              ("staging-ml", os.environ["SUPPORTFLOW_AI_SERVICE_TOKEN"]),
-              ("production-rule", os.environ["SUPPORTFLOW_AI_ADDITIONAL_SERVICE_TOKEN"]),
-          ):
+          cases = (
+              (
+                  "staging-ml",
+                  os.environ["SUPPORTFLOW_AI_SERVICE_TOKEN"],
+                  "VPN bi rot ket noi",
+                  "Bat VPN tu nha cu 5 phut la ngat.",
+              ),
+              (
+                  "production-rule",
+                  os.environ["SUPPORTFLOW_AI_ADDITIONAL_SERVICE_TOKEN"],
+                  "Lỗi VPN",
+                  "Cisco AnyConnect không kết nối",
+              ),
+          )
+          for caller, token, title, description in cases:
+              payload = {
+                  "requestId": "00000000-0000-0000-0000-000000000001",
+                  "ticketId": "00000000-0000-0000-0000-000000000002",
+                  "ticketRevision": 1,
+                  "inputHash": "e737e044b7ef976a6f2f2e97f1f2aaee633a2205cc16d051316bf2139d5dc02c",
+                  "title": title,
+                  "description": description,
+              }
               request = urllib.request.Request(
                   base + "/v1/ticket-classifications",
                   data=json.dumps(payload).encode("utf-8"),
