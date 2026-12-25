@@ -11,6 +11,8 @@ class LocalE5Embedder:
     """Pinned, CPU-only runtime. Artifacts must be provisioned before service startup."""
 
     model_name = PROFILE.model
+    model_revision = PROFILE.model_revision
+    dimension = PROFILE.dimension
 
     def __init__(self, cache_folder: str | None = None) -> None:
         from sentence_transformers import SentenceTransformer
@@ -40,11 +42,39 @@ class LocalE5Embedder:
     def embed_many(self, texts: Sequence[str]) -> list[list[float]]:
         if any(self.count(text) > PROFILE.max_input_tokens for text in texts):
             raise ValueError("embedding_input_too_long")
-        with self._lock:
-            try:
-                return self.model.encode(
-                    list(texts), batch_size=8, normalize_embeddings=True,
-                    show_progress_bar=False, convert_to_numpy=True,
-                ).tolist()
-            except Exception as exc:
-                raise ProviderUnavailableError("embedding_inference_failed") from exc
+        items = list(texts)
+        if not items:
+            return []
+        vectors: list[list[float]] = []
+        # Nhả khóa giữa từng batch 8 để phân loại phiếu đơn không bị chờ quá lâu khi index KB dài.
+        for start in range(0, len(items), 8):
+            batch = items[start : start + 8]
+            with self._lock:
+                try:
+                    encoded = self.model.encode(
+                        batch, batch_size=8, normalize_embeddings=True,
+                        show_progress_bar=False, convert_to_numpy=True,
+                    ).tolist()
+                except Exception as exc:
+                    raise ProviderUnavailableError("embedding_inference_failed") from exc
+            vectors.extend(encoded)
+        return vectors
+
+    def embed_one(self, text: str, *, timeout_s: float | None = None) -> list[float]:
+        """Nhúng một văn bản phiếu (tự cắt ở max_seq_length) với thời gian chờ khóa giới hạn."""
+        acquired = (
+            self._lock.acquire(timeout=timeout_s)
+            if timeout_s is not None
+            else self._lock.acquire()
+        )
+        if not acquired:
+            raise TimeoutError("embedder_busy")
+        try:
+            return self.model.encode(
+                [text], batch_size=1, normalize_embeddings=True,
+                show_progress_bar=False, convert_to_numpy=True,
+            )[0].tolist()
+        except Exception as exc:
+            raise ProviderUnavailableError("embedding_inference_failed") from exc
+        finally:
+            self._lock.release()

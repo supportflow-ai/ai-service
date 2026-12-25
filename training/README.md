@@ -60,3 +60,39 @@ mô hình.
 
 Lượt này không ghi cờ bẩn của cây làm việc vào manifest, vì schema v2 không có khóa cho việc đó.
 Khi `--status dev-stub` và cây làm việc có thay đổi, trainer chỉ in cảnh báo ra stderr.
+
+## Huấn luyện ứng viên Hybrid E3b-Cal (`TF-IDF + local-e5`)
+
+`training/classifier/train_hybrid.py` mở rộng quy trình trên bằng cách tái sử dụng bộ nhúng ngoại
+tuyến `intfloat/multilingual-e5-small` (revision ghim trong `domain/knowledge.py`) đã có sẵn trong
+image `embeddings` cho luồng RAG. Mọi bước chọn prefix (`query:` / `passage:`), trọng số trộn
+`w_tfidf`, nhiệt độ hiệu chuẩn `T` và ngưỡng `tau` đều thực hiện hoàn toàn trên `train + validation`
+/ OOF theo cùng sơ đồ `GroupKFold(5)`.
+
+```sh
+python -m training.classifier.train_hybrid \
+    --dataset data/trainer/v1_batch3 \
+    --out outputs/ml-hybrid-v1.2.0 \
+    --embedding-cache-dir ./models \
+    --status candidate \
+    --artifact-name tfidf-e5-hybrid \
+    --artifact-version v1.2.0 \
+    --cost-wrong 3.0 --cost-triage 1.0
+```
+
+Đầu ra vẫn giữ `manifest.json` `schemaVersion: 2` (tương thích `scripts/download_ml_artifact.py`),
+bổ sung `e5_head.joblib` vào `files` và khối `hybrid` (`headFile`, `embeddingModel`,
+`embeddingRevision`, `embeddingDimension`, `textPrefix`, `blendMethod`, `tfidfWeight`,
+`temperature`, `fallbackThreshold`). Khi chạy trong `ai-service`, `create_app` tự gắn cùng 1
+instance `LocalE5Embedder` dùng chung với RAG; nếu `local-e5` tắt (`noop`) hoặc tạm bận, provider tự
+động lùi về nhánh TF-IDF (`model.joblib`) với `fallbackThreshold`.
+
+Đánh giá lại artifact hybrid qua runner chính thức:
+
+```sh
+python -m evaluation.run_classification --provider ml \
+    --model-dir outputs/ml-hybrid-v1.2.0 \
+    --embedding-cache-dir ./models \
+    --dataset data/trainer/v1_batch3/test.jsonl --split test --robustness \
+    --output evaluation/reports/ml-hybrid-v1.2.0-test.json
+```

@@ -1,4 +1,4 @@
-"""So sánh tổng hợp kết quả E0 (rule), E1 (TF-IDF) và E2 (PhoBERT) trên tập v1-1488.
+"""So sánh tổng hợp kết quả E0 (rule), E1 (TF-IDF) và E2 (PhoBERT) trên v1-1488 & v1-batch3-2038.
 
 Cách chạy từ thư mục gốc `ai-service`:
     python scripts/compare_e0_e1_e2.py
@@ -17,9 +17,21 @@ DEFAULT_REPORTS_DIR = REPO_ROOT / "evaluation" / "reports"
 
 MODEL_SPECS: tuple[tuple[str, str, str], ...] = (
     ("E0 · Rule-based", "rule-v1-test.json", "rule-v1-challenge.json"),
-    ("E1 · TF-IDF + Linear", "ml-v1-test.json", "ml-v1-challenge.json"),
-    ("E2a · PhoBERT Frozen", "e2a-v1-test.json", "e2a-v1-challenge.json"),
-    ("E2b · PhoBERT Fine-tune", "e2b-v1-test.json", "e2b-v1-challenge.json"),
+    ("E1 · TF-IDF + Linear (v1 · 923)", "ml-v1-test.json", "ml-v1-challenge.json"),
+    ("E1 · TF-IDF + Linear (v1.1.0 · 1473)", "ml-v1.1.0-test.json", "ml-v1.1.0-challenge.json"),
+    ("E2a · PhoBERT Frozen (v1 · 923)", "e2a-v1-test.json", "e2a-v1-challenge.json"),
+    ("E2b · PhoBERT Fine-tune (v1 · 923)", "e2b-v1-test.json", "e2b-v1-challenge.json"),
+    ("E2a · PhoBERT Frozen (v1.1.0 · 1473)", "e2a-v1.1.0-test.json", "e2a-v1.1.0-challenge.json"),
+    (
+        "E2b · PhoBERT Fine-tune (v1.1.0 · 1473)",
+        "e2b-v1.1.0-test.json",
+        "e2b-v1.1.0-challenge.json",
+    ),
+    (
+        "E3b-Cal · Hybrid TF-IDF + E5 (v1.2.0 · 1473)",
+        "ml-hybrid-v1.2.0-test.json",
+        "ml-hybrid-v1.2.0-challenge.json",
+    ),
 )
 
 
@@ -44,8 +56,10 @@ def _extract_metrics(report: dict[str, Any] | None) -> dict[str, Any]:
     key = report.get("keyMetrics", {})
     cal = cat.get("calibration") or {}
     lat = report.get("latencyMs") or {}
+    thresholds = report.get("artifact", {}).get("thresholds") or {}
     return {
         "modelVersion": report.get("modelVersion") or "-",
+        "tau": thresholds.get("category"),
         "macroF1": key.get("categoryMacroF1", cat.get("macroF1")),
         "accuracy": cat.get("accuracy"),
         "secRecall": key.get("secRecall", cat.get("perClass", {}).get("SEC", {}).get("recall")),
@@ -61,15 +75,16 @@ def _extract_metrics(report: dict[str, Any] | None) -> dict[str, Any]:
 
 def build_markdown(reports_dir: Path) -> str:
     lines: list[str] = [
-        "# So sánh mô hình phân loại phiếu IT: E0 vs E1 vs E2 (tập `v1-1488`)",
+        "# So sánh mô hình phân loại phiếu IT: E0 vs E1 vs E2 (`v1-1488` & `v1-batch3-2038`)",
         "",
         "## 1. Bảng tổng hợp (`test` 330 mẫu & `challenge` 70 mẫu)",
         "",
         (
-            "| Mô hình | Phiên bản | Test Macro-F1 | Challenge Macro-F1 | Recall SEC (test) "
-            "| Coverage (test) | Selective Acc (test) | ECE (test) | CPU p95 (ms) | RSS (MB) |"
+            "| Mô hình | Phiên bản | Tau | Test Macro-F1 | Challenge Macro-F1 "
+            "| Recall SEC (test / chal) | Coverage (test) | Selective Acc (test) "
+            "| ECE (test) | CPU p95 (ms) | RSS (MB) |"
         ),
-        "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
 
     loaded: list[tuple[str, dict[str, Any], dict[str, Any]]] = []
@@ -78,16 +93,18 @@ def build_markdown(reports_dir: Path) -> str:
         c_data = _extract_metrics(_load_json(reports_dir / chal_name))
         if not t_data and not c_data:
             lines.append(
-                f"| {label} | *(chưa có report)* | - | - | - | - | - | - | - | - |"
+                f"| {label} | *(chưa có report)* | - | - | - | - | - | - | - | - | - |"
             )
             continue
         loaded.append((label, t_data, c_data))
+        sec_pair = f"{_fmt_pct(t_data.get('secRecall'))} / {_fmt_pct(c_data.get('secRecall'))}"
         lines.append(
             f"| {label} "
             f"| `{t_data.get('modelVersion', '-')}` "
+            f"| {_fmt_float(t_data.get('tau'), 3)} "
             f"| {_fmt_float(t_data.get('macroF1'))} "
             f"| {_fmt_float(c_data.get('macroF1'))} "
-            f"| {_fmt_pct(t_data.get('secRecall'))} "
+            f"| {sec_pair} "
             f"| {_fmt_pct(t_data.get('coverage'))} "
             f"| {_fmt_pct(t_data.get('selectiveAccuracy'))} "
             f"| {_fmt_float(t_data.get('ece'), 3)} "
