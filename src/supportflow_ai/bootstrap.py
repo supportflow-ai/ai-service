@@ -11,9 +11,12 @@ from supportflow_ai.adapters.classifiers.rule_based import RuleBasedClassifier
 from supportflow_ai.application.embedding.index import PrepareKnowledgeIndex
 from supportflow_ai.config import Settings
 from supportflow_ai.ports.classifier import TicketClassifier
+from supportflow_ai.ports.knowledge import BatchEmbedder
 
 
-def build_classifier(settings: Settings) -> TicketClassifier:
+def build_classifier(
+    settings: Settings, *, embedder: BatchEmbedder | None = None,
+) -> TicketClassifier:
     if settings.classifier_provider == "rule":
         return RuleBasedClassifier()
     if settings.classifier_provider == "noop":
@@ -28,6 +31,7 @@ def build_classifier(settings: Settings) -> TicketClassifier:
             max_concurrency=settings.classifier_max_concurrency,
             max_queue=settings.classifier_max_queue,
             queue_timeout_s=settings.classifier_queue_timeout_s,
+            embedder=embedder,
         )
     # Không rơi về NoOp im lặng: giá trị lạ là lỗi cấu hình.
     raise ValueError(f"Unknown classifier provider: {settings.classifier_provider!r}")
