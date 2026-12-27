@@ -254,13 +254,14 @@ Mỗi báo cáo ghi SHA mã, digest manifest dữ liệu/split, guideline, phiê
 3. Khóa ứng viên đã chọn, preprocess, hiệu chuẩn, ngưỡng và tiêu chí trước khi mở test/challenge. Chạy E0 và ứng viên đã khóa trên cùng test để xác nhận. Nếu hụt cổng, ghi kết quả và dùng tập đánh giá độc lập chưa mở cho ứng viên mới.
 4. Báo chỉ số Category và rubric Impact/Urgency của E0 riêng khi thử theo `AI-05`. Việc bật mô hình trên ứng viên nghiệm thu còn cần bằng chứng đầu cuối theo `AI-02`.
 
-| Tập đánh giá tiếng Việt (`v1-1488`, `sourceSha: ec5e7e5`) | Macro-F1 (`test` 330 / `challenge` 70) | Recall SEC và coverage–selective acc (`test`) | p50/p95 và RSS |
+| Tập đánh giá tiếng Việt (`v1-1488` / `v1-batch3-2038`) | Macro-F1 (`test` 330 / `challenge` 70) | Recall SEC và coverage–selective acc (`test`) | p50/p95 và RSS |
 | --- | --- | --- | --- |
-| E0 (`rule`) | `0.6211` / `0.4501` | Recall SEC `50.0%`; coverage `66.7%`, selective acc `80.91%` | `0.63 / 1.00 ms` |
-| E1 (`tfidf-lr@v1.0.1`, `tau=0.500`) | `0.8490` / `0.7532` *(OOF `0.795`)* | Recall SEC **`100.0%`** *(challenge `86.7%`)*; coverage `82.73%`, selective acc **`94.87%`** *(challenge `93.44%`)* | **`14.73 / 17.28 ms`**, **`155.4 MB`** |
-| **E1 (`tfidf-lr@v1.1.0`, `tau=0.428`, `v1-batch3-2038`, +550 `synthetic` train)** | **`0.9092`** / **`0.7832`** *(OOF `0.887`, ECE `0.171`)* | Recall SEC **`100.0%`** *(challenge `86.7%`)*; coverage **`93.94%`**, selective acc `93.87%` *(challenge **`98.39%`**)* | `16.4 / 21.4 ms`, `~155 MB` *(archive `3.96 MB`)* |
-| E2a (`phobert-frozen@e2a-v1`, `tau=0.500`) | `0.7431` / `0.5354` *(OOF `0.733`)* | Recall SEC `90.0%` *(challenge `100.0%`)*; coverage `61.8%`, selective acc `95.6%` | — |
-| E2b (`phobert-finetuned@e2b-v1`, `tau=0.500`) | `0.8861` / `0.7393` *(val `0.829`, ECE `0.112`)* | Recall SEC **`100.0%`** *(challenge **`100.0%`**)*; coverage `93.3%`, selective acc `89.9%` *(challenge `88.9%`)* | `156.6 / 172.5 ms` (CPU Colab), `3168 MB` *(process RSS sau train)* |
+| E0 (`rule`) | `0.6211` / `0.4501` | Recall SEC `50.0%` *(challenge `53.3%`)*; coverage `66.7%`, selective acc `80.91%` | `0.63 / 1.00 ms` |
+| E1 (`tfidf-lr@v1.0.1`, `tau=0.500`, `train=923`) | `0.8490` / `0.7532` *(OOF `0.795`)* | Recall SEC **`100.0%`** *(challenge `86.7%`)*; coverage `82.73%`, selective acc `94.87%` *(challenge `93.44%`)* | **`14.73 / 17.28 ms`**, **`155.4 MB`** |
+| E1 (`tfidf-lr@v1.1.0`, `tau=0.428`, `train=1473`) | `0.9092` / `0.7832` *(OOF `0.887`, test ECE `0.171`)* | Recall SEC **`100.0%`** *(challenge `86.7%`)*; coverage `93.94%`, selective acc `93.87%` *(challenge `98.39%`)* | `16.4 / 21.4 ms`, `~155 MB` *(archive `3.96 MB`)* |
+| E2a (`phobert-frozen@e2a-v1` / `e2a-v1.1.0`) | `0.7431` / `0.5354` (`923`) · `0.8205` / `0.7172` (`1473`) | Recall SEC `100.0%` / `100.0%` (`1473`); coverage `78.8%`, selective acc `92.7%` *(challenge `100.0%`)* | — |
+| E2b (`phobert-finetuned@e2b-v1` / `e2b-v1.1.0`) | `0.8861` / `0.7393` (`923`) · `0.8666` / `0.7643` (`1473`, val ECE `0.056`) | Recall SEC **`100.0%`** *(challenge **`100.0%`**)*; coverage `94.2%`, selective acc `89.7%` *(challenge `93.7%`)* | `180.9 / 237.0 ms` (CPU Colab), `3187 MB` *(process RSS sau train)* |
+| **E3b-Cal (`tfidf-e5-hybrid@v1.2.0`, `0.6·E1 + 0.4·E5`, `T=0.530`, `tau=0.592`, `train=1473`)** | **`0.9211`** / **`0.8016`** *(OOF `0.896`, test ECE **`0.044`**)* | Recall SEC **`100.0%`** *(challenge `93.3%`)*; coverage `91.2%`, selective acc **`96.3%`** *(challenge **`100.0%`**)* | `77.7 / 96.6 ms` (CPU Windows), `~0 MB thêm` *(dùng chung `local-e5`, archive `4.14 MB`)* |
 
 ## 8. Việc dọn mã ai-service
 

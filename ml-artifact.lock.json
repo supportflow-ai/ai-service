@@ -1,15 +1,16 @@
 {
   "repository": "supportflow-ai/ai-service",
-  "releaseTag": "model-v1.1.0",
-  "assetName": "ml-e1-v1.1.0.tar.gz",
-  "sha256": "85d4258fe1a89b70132d0825e019704062faf502858f4072350ab3eb7f3e4188",
-  "sizeBytes": 3960612,
-  "modelName": "tfidf-lr",
-  "modelVersion": "v1.1.0",
+  "releaseTag": "model-v1.2.0",
+  "assetName": "ml-hybrid-v1.2.0.tar.gz",
+  "sha256": "8209a5c9b636fded5249e49d76ceca1e956f1ae5be66f0eb9f3de796f9f2cbe0",
+  "sizeBytes": 4139681,
+  "modelName": "tfidf-e5-hybrid",
+  "modelVersion": "v1.2.0",
   "status": "candidate",
-  "sourceSha": "e7f024508729761137b30c62fd8b5c7312a1c495",
+  "sourceSha": "37fb55f114611d87f5486d7310866abc69bccf51",
   "manifestFiles": {
-    "model.joblib": "234cd2c00233ab65611e19a48f38f93c3164cda95cf77ace6db64b758285e52e",
+    "model.joblib": "5d3fd0f50a3b7ac93be551fe353cebfc5a9187feaea7362177b1071693b33eda",
+    "e5_head.joblib": "eae7fde1b31954a18bcc82984683df0ef5b1697ef8fb1b13923a363080df9092",
     "folds.json": "c6e55253172dadf63a9dedfc55c7ff0d53e7fa3a99238a582217ad83854caaf9"
   }
 }

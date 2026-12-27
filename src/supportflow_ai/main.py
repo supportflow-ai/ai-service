@@ -133,6 +133,12 @@ def create_app(
     app.state.classify_ticket = app.state.classify_ticket_by_caller["default"]
     if index_preparer is None:
         index_preparer = build_knowledge_index_preparer(settings)
+    shared_embedder = getattr(index_preparer, "embedder", None)
+    if shared_embedder is not None:
+        for classifier in classifiers:
+            attach = getattr(classifier, "attach_embedder", None)
+            if callable(attach):
+                attach(shared_embedder)
     app.state.prepare_knowledge_index = index_preparer
     app.add_middleware(LimitRequestBodyMiddleware, max_bytes=settings.max_request_bytes)
     register_exception_handlers(app)

@@ -1,8 +1,8 @@
 # SupportFlow AI Service
 
-Dịch vụ suy luận AI nội bộ (FastAPI, không lưu trạng thái) cho hệ thống **SupportFlow IT Service Desk**. Toàn bộ mô hình phân loại phiếu tiếng Việt (`TF-IDF + LogisticRegression`) và nhúng tri thức (`intfloat/multilingual-e5-small`) chạy **100% cục bộ trên CPU**, không gửi dữ liệu phiếu ra dịch vụ LLM bên ngoài.
+Dịch vụ suy luận AI nội bộ (FastAPI, không lưu trạng thái) cho hệ thống **SupportFlow IT Service Desk**. Toàn bộ mô hình phân loại phiếu tiếng Việt (`TF-IDF + Linear` kết hợp ngữ nghĩa `local-e5` ở bản hybrid) và nhúng tri thức (`intfloat/multilingual-e5-small`) chạy **100% cục bộ trên CPU**, không gửi dữ liệu phiếu ra dịch vụ LLM bên ngoài.
 
-- **Phân loại phiếu IT (11 danh mục + mức `High` Impact/Urgency)**: ứng viên `tfidf-lr@v1.1.0` ghim SHA-256 tại [ml-artifact.lock.json](ml-artifact.lock.json) — Test Macro-F1 `0.9092`, Coverage `93.9%`, Recall `SEC` `100%`, Challenge Macro-F1 `0.7832`, CPU p95 `21.4 ms`, gói nén `3.96 MB`.
+- **Phân loại phiếu IT (11 danh mục + mức `High` Impact/Urgency)**: ứng viên hybrid `tfidf-e5-hybrid@v1.2.0` (E3b-Cal) ghim SHA-256 tại [ml-artifact.lock.json](ml-artifact.lock.json) — Test Macro-F1 `0.9211`, Recall `SEC` `100%`, Coverage `91.2%`, Selective Acc `96.3%`, ECE `0.044`, Challenge Macro-F1 `0.8016` (Selective Acc `100%`), CPU p95 `96.6 ms`, gói nén `4.14 MB`. Tái sử dụng `local-e5` có sẵn trong RAM và tự động hạ cấp về nhánh E1 khi `local-e5` tắt hoặc bận.
 - **Chuẩn bị chỉ mục tri thức & RAG**: chia khối Markdown, tạo vector 384 chiều (`local-e5`) và tổng hợp trích dẫn phục vụ luồng `pgvector` ở Backend.
 - **Tách biệt an toàn (Stateless)**: không truy cập DB nghiệp vụ, không nhận JWT người dùng cuối, không ghi log nội dung phiếu hay token; xác thực qua S2S Bearer token.
 
@@ -17,7 +17,7 @@ flowchart LR
     BE["Backend ASP.NET Core\n(ai-it-service-desk)"] -->|"S2S Bearer (HTTP)"| API["FastAPI API\nsrc/supportflow_ai/api"]
     API --> APP["Application Use Cases\napplication/"]
     APP --> PORTS["Ports\nports/"]
-    ADAPT["Adapters (adapters/)\n• ml (tfidf-lr@v1.1.0)\n• rule / noop\n• local-e5 + chunker"] --> PORTS
+    ADAPT["Adapters (adapters/)\n• ml (tfidf-e5-hybrid@v1.2.0)\n• rule / noop\n• local-e5 + chunker"] --> PORTS
     APP --> DOM["Domain\ndomain/"]
 ```
 
@@ -25,7 +25,7 @@ flowchart LR
 ai-service/
 ├── src/supportflow_ai/   # Mã nguồn runtime (api, application, domain, ports, adapters)
 ├── contracts/ai/         # Hợp đồng phân loại v1 (ghim từ Backend) & hợp đồng Knowledge
-├── training/             # Pipeline dữ liệu (PII, dedup, split, quality gate) & trainer E1
+├── training/             # Pipeline dữ liệu (PII, dedup, split, quality gate) & trainer E1/E3b
 ├── evaluation/           # Runner đánh giá, metrics, fixture smoke & báo cáo so sánh
 ├── scripts/              # Tải artifact/model, kiểm tra hợp đồng, smoke test & benchmark
 ├── tests/                # Kiểm thử unit, integration, contract & data pipeline
@@ -37,7 +37,7 @@ ai-service/
 | Capability | Trạng thái | Ghi chú |
 | --- | --- | --- |
 | Phân loại phiếu (`POST /v1/ticket-classifications`) | **Sẵn sàng** | Hợp đồng v1, Bearer S2S, body ≤ 64 KiB, hỗ trợ `ml` / `rule` / `noop` |
-| Mô hình ML cục bộ (`ml`) | **Sẵn sàng (`v1.1.0`)** | Đóng gói mặc định vào `/opt/ml-model` ở Docker stage `embeddings` |
+| Mô hình ML cục bộ (`ml`) | **Sẵn sàng (`v1.2.0`)** | Bản hybrid `tfidf-e5-hybrid@v1.2.0` đóng gói mặc định vào `/opt/ml-model` ở Docker stage `embeddings` (tự fallback E1 nếu tắt `local-e5`) |
 | Baseline luật (`rule`) & `noop` | **Sẵn sàng** | `rule` dùng từ khóa + rubric E0 (`High`-only, `score: null`); `noop` trả `503` |
 | Pipeline dữ liệu & khử PII | **Sẵn sàng** | `training/data_pipeline/` (`pii.py`, dedup, split, 19 cổng chất lượng) |
 | Chuẩn bị chỉ mục Knowledge (`local-e5`) | **Sẵn sàng phía AI** | `POST /v1/knowledge-indexes:prepare`, `GET /health/embedding`; chờ Backend nối (`AI-09`) |
@@ -76,7 +76,7 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 ### 2. Chạy với mô hình `ml` (khuyến nghị) hoặc `rule`
 
 - **Chế độ `rule` (nhanh, không cần tải model)**: `.env.example` đã để sẵn `SUPPORTFLOW_AI_CLASSIFIER_PROVIDER=rule`.
-- **Chế độ `ml` (`tfidf-lr@v1.1.0`)**: tải artifact đã ghim SHA-256 vào `./ml-artifact`:
+- **Chế độ `ml` (`tfidf-e5-hybrid@v1.2.0`)**: tải artifact đã ghim SHA-256 vào `./ml-artifact` (chạy đầy đủ nhánh hybrid khi bật `local-e5`, hoặc tự động hạ cấp an toàn về E1 nếu không bật embedding):
 
 ```bash
 # Đặt biến môi trường GITHUB_TOKEN trước nếu repo ở chế độ private
