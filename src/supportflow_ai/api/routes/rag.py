@@ -1,14 +1,19 @@
 from __future__ import annotations
 
+import logging
+import math
+from time import perf_counter
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field, StrictFloat, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, field_validator
 from starlette.concurrency import run_in_threadpool
 
 from supportflow_ai.api.dependencies import authorize_service
+from supportflow_ai.domain.errors import InvalidProviderOutputError
 from supportflow_ai.domain.knowledge import PROFILE
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1", tags=["rag"])
 
 MIN_EVIDENCE_SCORE = 0.35
@@ -39,8 +44,8 @@ class RetrievedChunk(BaseModel):
     title: str = Field(min_length=1, max_length=300)
     section: str | None = Field(default=None, max_length=300)
     snippet: str = Field(min_length=1, max_length=4000)
-    score: StrictFloat = Field(ge=0.0, le=1.0)
-    version: int | None = Field(default=None, ge=1)
+    score: StrictFloat | StrictInt = Field(ge=0.0, le=1.0)
+    version: StrictInt | None = Field(default=None, ge=1)
     published_at: str | None = Field(default=None, alias="publishedAt", max_length=64)
 
     @field_validator("title", "snippet")
@@ -91,7 +96,7 @@ class RagSynthesizeResponse(BaseModel):
 def _band_for_score(score: float) -> str:
     if score >= 0.75:
         return "High"
-    if score >= 0.50:
+    if score >= 0.40:
         return "Medium"
     return "Low"
 
@@ -103,12 +108,15 @@ def _band_for_score(score: float) -> str:
     dependencies=[Depends(authorize_service)],
 )
 async def embed_query(payload: EmbeddingQueryRequest, request: Request) -> EmbeddingQueryResponse:
+    started = perf_counter()
     preparer = request.app.state.prepare_knowledge_index
     if preparer is None:
         raise HTTPException(503, detail={"code": "embedding_provider_unavailable"})
     if payload.profile_id != PROFILE.id:
         raise HTTPException(400, detail={"code": "unsupported_embedding_profile"})
     embedder = preparer.embedder
+    if not getattr(embedder, "ready", True):
+        raise HTTPException(503, detail={"code": "embedding_provider_unavailable"})
     query_text = payload.text.strip()
     if not query_text:
         raise HTTPException(400, detail={"code": "blank_query"})
@@ -123,7 +131,20 @@ async def embed_query(payload: EmbeddingQueryRequest, request: Request) -> Embed
     finally:
         if capacity is not None:
             capacity.release()
-    vector = list(vectors[0])
+    if not vectors or not vectors[0]:
+        raise InvalidProviderOutputError("empty_embedding_vector")
+    vector = [float(value) for value in vectors[0]]
+    if any(not math.isfinite(value) for value in vector):
+        raise InvalidProviderOutputError("non_finite_embedding_vector")
+    logger.info(
+        "embedding_query_completed",
+        extra={
+            "request_id": str(payload.request_id),
+            "provider": getattr(embedder, "model_name", PROFILE.model),
+            "duration_ms": round((perf_counter() - started) * 1000, 2),
+            "outcome": "success",
+        },
+    )
     return EmbeddingQueryResponse(
         requestId=payload.request_id,
         profileId=payload.profile_id,
@@ -140,6 +161,7 @@ async def embed_query(payload: EmbeddingQueryRequest, request: Request) -> Embed
     dependencies=[Depends(authorize_service)],
 )
 async def synthesize_rag(payload: RagSynthesizeRequest) -> RagSynthesizeResponse:
+    started = perf_counter()
     qualified = sorted(
         (chunk for chunk in payload.retrieved_chunks if chunk.score >= MIN_EVIDENCE_SCORE),
         key=lambda item: item.score,
@@ -147,6 +169,15 @@ async def synthesize_rag(payload: RagSynthesizeRequest) -> RagSynthesizeResponse
     )[:3]
 
     if not qualified:
+        logger.info(
+            "rag_synthesize_completed",
+            extra={
+                "request_id": str(payload.request_id),
+                "provider": "extractive-v1",
+                "duration_ms": round((perf_counter() - started) * 1000, 2),
+                "outcome": "no_evidence",
+            },
+        )
         return RagSynthesizeResponse(
             requestId=payload.request_id,
             outcome="NoEvidence",
@@ -157,7 +188,7 @@ async def synthesize_rag(payload: RagSynthesizeRequest) -> RagSynthesizeResponse
             score=None,
         )
 
-    top_score = qualified[0].score
+    top_score = float(qualified[0].score)
     summary_lines = [
         (
             f"- {chunk.title}"
@@ -167,6 +198,15 @@ async def synthesize_rag(payload: RagSynthesizeRequest) -> RagSynthesizeResponse
         for chunk in qualified
     ]
     answer = "Các hướng dẫn liên quan từ Kho tri thức:\n" + "\n".join(summary_lines)
+    logger.info(
+        "rag_synthesize_completed",
+        extra={
+            "request_id": str(payload.request_id),
+            "provider": "extractive-v1",
+            "duration_ms": round((perf_counter() - started) * 1000, 2),
+            "outcome": "answered",
+        },
+    )
 
     return RagSynthesizeResponse(
         requestId=payload.request_id,
@@ -178,7 +218,7 @@ async def synthesize_rag(payload: RagSynthesizeRequest) -> RagSynthesizeResponse
                 title=chunk.title,
                 section=chunk.section,
                 snippet=chunk.snippet,
-                score=round(chunk.score, 4),
+                score=round(float(chunk.score), 4),
                 version=chunk.version,
                 publishedAt=chunk.published_at,
             )

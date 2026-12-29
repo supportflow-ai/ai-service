@@ -11,8 +11,8 @@ Giữ 11 mã Category v1: `ACC`, `NET`, `VPN`, `MAIL`, `SW`, `HW`, `PRINT`, `ACC
 | Ca thử guideline | Nhãn dự kiến theo mã hiện có | Điều kiện áp dụng |
 | --- | --- | --- |
 | Quên mật khẩu tài khoản công ty | `ACC` | Nhu cầu khôi phục tài khoản. Nếu có tín hiệu tài khoản bị chiếm, xét `SEC` và triage thủ công |
-| Xin quyền thư mục dùng chung | `ACC` | Quyền hệ thống số theo định nghĩa v1. Nếu nguyên nhân thực tế là kết nối mạng, xét `NET` hoặc `VPN` theo nội dung |
-| Thẻ ra vào không mở cửa | `ACCESS` | Truy cập vật lý. Tên hiển thị trên Web có nghĩa rộng hơn nên cần xác nhận ranh giới ở `TEAM-03` |
+| Xin quyền thư mục dùng chung | `ACCESS` | Yêu cầu cấp/sửa/thu hồi quyền vào hệ thống hoặc thư mục theo [taxonomy.md](../docs/data/taxonomy.md). Nếu nguyên nhân là lỗi đăng nhập/mật khẩu cá nhân thì xét `ACC` |
+| Thẻ ra vào tòa nhà / cơ sở vật chất ngoài IT | `OTHER` | Yêu cầu cơ sở vật chất ngoài phạm vi hỗ trợ IT theo [taxonomy.md](../docs/data/taxonomy.md) |
 | Dịch vụ máy chủ ngừng vì lỗi hạ tầng đã xác nhận | `OTHER` | Đề xuất cho ca nằm ngoài các mã v1 theo `AI-04`. Có thể ghi `infra_domain=server` ngoại tuyến. Dùng `NET` nếu vấn đề chính là kết nối, `SW` nếu vấn đề chính thuộc ứng dụng |
 
 Các ca trên dùng để thử độ nhất quán của guideline. Ánh xạ Category sang SupportTeam chờ `TEAM-03`. Bộ mã v1 giữ nguyên trong lúc xét ca hạ tầng với `AI-04`.

@@ -56,10 +56,16 @@ def _rule_provider(_args: argparse.Namespace) -> TicketClassifier:
 
 
 def _ml_provider(args: argparse.Namespace) -> TicketClassifier:
+    embedder = None
+    if getattr(args, "embedding_cache_dir", None):
+        from supportflow_ai.adapters.embedders.local_e5 import LocalE5Embedder
+
+        embedder = LocalE5Embedder(args.embedding_cache_dir)
     # Đánh giá chạy tuần tự nên chỉ cần một luồng suy luận; hàng chờ không bao giờ đầy.
     return MlClassifier(
         model_dir=args.model_dir, allow_dev_stub=args.allow_dev_stub,
         max_concurrency=1, max_queue=8, queue_timeout_s=MAX_QUEUE_TIMEOUT_S,
+        embedder=embedder,
     )
 
 
@@ -286,7 +292,7 @@ def artifact_evidence(model_dir: str) -> dict:
     """Thông tin tái lập từ manifest của artifact. Đọc sau khi `load_manifest` đã kiểm SHA."""
     path = Path(model_dir) / ARTIFACT_MANIFEST
     raw = json.loads(path.read_text(encoding="utf-8"))
-    return {
+    evidence = {
         "status": raw["status"],
         "sourceSha": raw["sourceSha"],
         "manifestSha256": sha256_file(path),
@@ -298,6 +304,9 @@ def artifact_evidence(model_dir: str) -> dict:
         "thresholds": raw["thresholds"],
         "calibration": raw.get("calibration"),
     }
+    if "hybrid" in raw:
+        evidence["hybrid"] = raw["hybrid"]
+    return evidence
 
 
 def _check_sealed_split(args: argparse.Namespace) -> str | None:
@@ -398,6 +407,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--split", help="chỉ đánh giá các dòng có trường split bằng giá trị này")
     parser.add_argument("--routing-map", help="JSON ánh xạ Category -> SupportTeam")
     parser.add_argument("--model-dir", help="thư mục artifact (bắt buộc với --provider ml)")
+    parser.add_argument(
+        "--embedding-cache-dir",
+        help="thư mục cache local-e5 (bật nhánh ngữ nghĩa khi đánh giá artifact hybrid E3b-Cal)",
+    )
     parser.add_argument(
         "--allow-dev-stub", action="store_true", help="cho nạp artifact dev-stub (không có điểm)",
     )

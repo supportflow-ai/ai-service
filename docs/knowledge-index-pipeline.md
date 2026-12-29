@@ -2,7 +2,7 @@
 
 Cập nhật đối chiếu ngày 21/11/2026 tại AI Service `b35f08b` và Backend `dev@3640c33`. AI Service có API prepare, chia khối và embedding CPU. Backend có Knowledge và ảnh chụp khi xuất bản, còn thiếu consumer prepare, migration chỉ mục, job và lưu vector. Phần Backend bên dưới là thiết kế cho mốc `AI-09`. Truy hồi ngữ nghĩa và RAG thuộc mốc riêng.
 
-Hồ sơ TC-346–TC-350 ngày 05/11/2026 mô tả lượt kiểm trên thay đổi local nền `134c9d21287108ff923fffce5ad52a2cb6df3e48`. [Bằng chứng và giới hạn của lượt kiểm đó](knowledge-index-verification.md)
+Hồ sơ TC-346–TC-350 ngày 05/11/2026 mô tả lượt kiểm trên thay đổi local nền `134c9d21287108ff923fffce5ad52a2cb6df3e48`. [Bằng chứng lịch sử của lượt kiểm đó](archive/knowledge-index-verification.md)
 
 ## Trách nhiệm và căn cứ
 

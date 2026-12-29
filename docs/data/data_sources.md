@@ -1,6 +1,6 @@
 # Nguồn dữ liệu
 
-Trạng thái: lượt B và C (2026-11-20). Số liệu VERIFIED được đo bằng code của pipeline trên tệp gốc đã kiểm SHA-256. Số liệu về nhóm viết và gán nhãn là CHƯA ĐO vì chưa có dữ liệu thật.
+Trạng thái: **Ảnh chụp mốc khởi tạo lượt B và C (2026-11-20)** trước khi hoàn thiện dữ liệu huấn luyện `v1-1488` / `v1-batch3` (xem hiện trạng kết quả mới nhất tại [comparison-e0-e1-e2.md](../../evaluation/reports/comparison-e0-e1-e2.md) và [data_quality_report.md](data_quality_report.md)). Số liệu VERIFIED bên dưới được đo bằng code của pipeline trên tệp gốc `tasksource` đã kiểm SHA-256.
 Dữ liệu thô và bản làm việc nằm trong `data/` (bị `.gitignore` chặn). Chỉ manifest, checksum, thẻ kịch bản, biểu mẫu và fixture kỹ thuật được commit.
 
 ## 1. Tổng quan

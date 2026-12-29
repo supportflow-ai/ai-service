@@ -70,56 +70,153 @@ jobs:
       AI_IMAGE: ghcr.io/supportflow-ai/ai-service:sha-${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
-      - name: Đóng gói image runtime
-        run: docker build -t "$AI_IMAGE" .
-      - name: Xác minh HTTP trong container
+      - name: Tải và kiểm SHA-256 artifact ML
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/download_ml_artifact.py
+      - name: Build image đầy đủ ML + local-e5
+        run: docker build --target embeddings -t "$AI_IMAGE" .
+      - name: Smoke shared runtime Rule + ML + local-e5
         shell: bash
         run: |
           set -euo pipefail
-          export SUPPORTFLOW_AI_SERVICE_TOKEN
-          SUPPORTFLOW_AI_SERVICE_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
-          container_id=
+          container_name=ai-shared-runtime-smoke
+          staging_token="$(python3 -c 'import secrets; print(secrets.token_urlsafe(40))')"
+          production_token="$(python3 -c 'import secrets; print(secrets.token_urlsafe(40))')"
+          test "$staging_token" != "$production_token"
+          export SUPPORTFLOW_AI_SERVICE_TOKEN="$staging_token"
+          export SUPPORTFLOW_AI_ADDITIONAL_SERVICE_TOKEN="$production_token"
           cleanup() {
-            if [[ -n "$container_id" ]]; then
-              docker rm -f "$container_id" >/dev/null
-            fi
+            docker rm -f "$container_name" >/dev/null 2>&1 || true
           }
           trap cleanup EXIT
-
-          echo "Commit: $(git rev-parse HEAD)"
-          echo "Image: $AI_IMAGE"
-          docker image inspect --format 'Image ID: {{.Id}}' "$AI_IMAGE"
-          for provider in rule noop; do
-            container_id="$(docker run -d --network none \
-              -e SUPPORTFLOW_AI_ENVIRONMENT=production \
-              -e SUPPORTFLOW_AI_SERVICE_TOKEN \
-              -e SUPPORTFLOW_AI_CLASSIFIER_PROVIDER="$provider" \
-              -e SUPPORTFLOW_AI_MAX_REQUEST_BYTES=65536 \
-              "$AI_IMAGE")"
-            docker exec -i "$container_id" python - < scripts/smoke_http.py
-            cleanup
-            container_id=
-          done
-      - name: Kiểm chứng embedding thật qua HTTP
-        env:
-          SUPPORTFLOW_AI_SERVICE_TOKEN: synthetic-ci-knowledge-token-at-least-32-characters
-        run: |
-          docker run -d --name knowledge-smoke -p 127.0.0.1:8000:8000 \
+          cleanup
+          docker run -d --name "$container_name" \
+            -p 127.0.0.1:8000:8000 \
+            -e SUPPORTFLOW_AI_ENVIRONMENT=production \
+            -e SUPPORTFLOW_AI_AUTH_ENABLED=true \
             -e SUPPORTFLOW_AI_SERVICE_TOKEN \
-            -e SUPPORTFLOW_AI_CLASSIFIER_PROVIDER=rule \
+            -e SUPPORTFLOW_AI_ADDITIONAL_SERVICE_TOKEN \
+            -e SUPPORTFLOW_AI_STAGING_CLASSIFIER_PROVIDER=ml \
+            -e SUPPORTFLOW_AI_PRODUCTION_CLASSIFIER_PROVIDER=rule \
+            -e SUPPORTFLOW_AI_CLASSIFIER_MODEL_DIR=/opt/ml-model \
             -e SUPPORTFLOW_AI_EMBEDDING_PROVIDER=local-e5 \
+            -e SUPPORTFLOW_AI_EMBEDDING_CACHE_DIR=/opt/models \
+            -e SUPPORTFLOW_AI_CLASSIFIER_MAX_CONCURRENCY=2 \
             "$AI_IMAGE"
-          python scripts/smoke_knowledge_index.py
-      - name: Dọn container kiểm chứng
-        if: always()
-        run: docker rm -f knowledge-smoke || true
+          python3 - <<'PY'
+          import json
+          import os
+          import time
+          import urllib.error
+          import urllib.request
+
+          base = "http://127.0.0.1:8000"
+          for _ in range(180):
+              try:
+                  with urllib.request.urlopen(base + "/health/live", timeout=2) as response:
+                      if response.status == 200:
+                          break
+              except (OSError, urllib.error.HTTPError):
+                  time.sleep(1)
+          else:
+              raise SystemExit("shared AI runtime liveness timeout")
+
+          def get_json(path):
+              with urllib.request.urlopen(base + path, timeout=10) as response:
+                  return response.status, json.loads(response.read())
+
+          status, ready = get_json("/health/ready")
+          assert status == 200, ready
+          assert ready == {"status": "ready", "classifiers": ["ml", "rule"]}, ready
+          status, embedding = get_json("/health/embedding")
+          assert status == 200 and embedding == {"status": "ready"}, embedding
+
+          cases = (
+              (
+                  "staging-ml",
+                  os.environ["SUPPORTFLOW_AI_SERVICE_TOKEN"],
+                  "VPN bi rot ket noi",
+                  "Bat VPN tu nha cu 5 phut la ngat.",
+              ),
+              (
+                  "production-rule",
+                  os.environ["SUPPORTFLOW_AI_ADDITIONAL_SERVICE_TOKEN"],
+                  "Lỗi VPN",
+                  "Cisco AnyConnect không kết nối",
+              ),
+          )
+          for caller, token, title, description in cases:
+              payload = {
+                  "requestId": "00000000-0000-0000-0000-000000000001",
+                  "ticketId": "00000000-0000-0000-0000-000000000002",
+                  "ticketRevision": 1,
+                  "inputHash": "e737e044b7ef976a6f2f2e97f1f2aaee633a2205cc16d051316bf2139d5dc02c",
+                  "title": title,
+                  "description": description,
+              }
+              request = urllib.request.Request(
+                  base + "/v1/ticket-classifications",
+                  data=json.dumps(payload).encode("utf-8"),
+                  headers={
+                      "Authorization": "Bearer " + token,
+                      "Content-Type": "application/json",
+                  },
+                  method="POST",
+              )
+              with urllib.request.urlopen(request, timeout=15) as response:
+                  result = json.loads(response.read())
+                  assert response.status == 200
+                  assert result["requestId"] == payload["requestId"]
+                  assert result["ticketId"] == payload["ticketId"]
+                  assert any(
+                      item["field"] == "category" and item["value"] == "VPN"
+                      for item in result["suggestions"]
+                  ), (caller, result)
+              print(caller + " classification smoke PASS")
+
+          invalid = urllib.request.Request(
+              base + "/v1/ticket-classifications",
+              data=json.dumps(payload).encode("utf-8"),
+              headers={
+                  "Authorization": "Bearer " + "invalid-ci-token-" + ("x" * 40),
+                  "Content-Type": "application/json",
+              },
+              method="POST",
+          )
+          try:
+              urllib.request.urlopen(invalid, timeout=5)
+          except urllib.error.HTTPError as error:
+              assert error.code == 401
+              assert json.loads(error.read()) == {
+                  "detail": {"code": "invalid_service_credential"}
+              }
+          else:
+              raise AssertionError("invalid service token was accepted")
+          print("shared runtime health, dual-token routing, and auth smoke PASS")
+          PY
+          python3 scripts/smoke_knowledge_index.py
+      - name: Smoke NoOp fallback riêng biệt
+        shell: bash
+        run: |
+          set -euo pipefail
+          token="$(python3 -c 'import secrets; print(secrets.token_urlsafe(40))')"
+          container_id="$(docker run -d --network none \
+            -e SUPPORTFLOW_AI_ENVIRONMENT=production \
+            -e SUPPORTFLOW_AI_SERVICE_TOKEN="$token" \
+            -e SUPPORTFLOW_AI_CLASSIFIER_PROVIDER=noop \
+            "$AI_IMAGE")"
+          cleanup() { docker rm -f "$container_id" >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          docker exec -i "$container_id" python - < scripts/smoke_http.py
 
   publish:
     name: Phát hành image bất biến
     needs: docker
     if: >-
       github.repository_owner == 'supportflow-ai' && (
-        (github.event_name == 'push' && github.ref == 'refs/heads/staging') ||
+        (github.event_name == 'push' &&
+          (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main')) ||
         (github.event_name == 'workflow_dispatch' && inputs.publish_images &&
           (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/dev'))
       )
@@ -134,6 +231,10 @@ jobs:
             dockerfile: Dockerfile
     steps:
       - uses: actions/checkout@v4
+      - name: Tải và kiểm SHA-256 artifact ML
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/download_ml_artifact.py
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -149,6 +250,8 @@ jobs:
             echo "ghcr.io/supportflow-ai/${{ matrix.image }}:sha-${{ github.sha }}"
             if [[ "${{ github.ref }}" == "refs/heads/staging" ]]; then
               echo "ghcr.io/supportflow-ai/${{ matrix.image }}:staging"
+            elif [[ "${{ github.ref }}" == "refs/heads/main" ]]; then
+              echo "ghcr.io/supportflow-ai/${{ matrix.image }}:production"
             fi
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
@@ -158,6 +261,7 @@ jobs:
         with:
           context: .
           file: ${{ matrix.dockerfile }}
+          target: embeddings
           push: true
           tags: ${{ steps.tags.outputs.tags }}
           provenance: mode=max
@@ -188,6 +292,41 @@ jobs:
           name: ghcr-${{ matrix.image }}-${{ github.sha }}
           path: artifacts/*.json
 
+  notify_infra_staging:
+    name: Kích hoạt Staging Release trên Infra
+    needs: publish
+    if: github.repository_owner == 'supportflow-ai' && github.event_name == 'push' && github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Gửi yêu cầu triển khai sang supportflow-ai-infra
+        env:
+          INFRA_DISPATCH_TOKEN: ${{ secrets.INFRA_DISPATCH_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${INFRA_DISPATCH_TOKEN}" ]]; then
+            echo "::error::Thiếu secret INFRA_DISPATCH_TOKEN. Cần fine-grained PAT có quyền Actions: write trên supportflow-ai/supportflow-ai-infra."
+            exit 1
+          fi
+          PAYLOAD="$(jq -n --arg sha "$GITHUB_SHA" '{ref:"staging",inputs:{source_sha:$sha}}')"
+          curl -fsS -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer ${INFRA_DISPATCH_TOKEN}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/supportflow-ai/supportflow-ai-infra/actions/workflows/staging-ai-candidate.yml/dispatches" \
+            -d "$PAYLOAD"
+          curl -fsS -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer ${INFRA_DISPATCH_TOKEN}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/supportflow-ai/supportflow-ai-infra/actions/workflows/staging-ai-runtime-deploy.yml/dispatches" \
+            -d '{"ref":"staging","inputs":{"confirm_staging_ai":"DEPLOY-STAGING-AI"}}'
+          echo "Đã tạo AI-only candidate và yêu cầu deploy riêng AI Runtime Staging; Backend không bị thay đổi." >> "$GITHUB_STEP_SUMMARY"
+
   notify_infra_production:
     name: Kích hoạt AI Runtime Production sau CI và publish
     needs: publish
@@ -204,11 +343,7 @@ jobs:
           set -euo pipefail
           test -n "${INFRA_DISPATCH_TOKEN}" || { echo "::error::Thiếu INFRA_DISPATCH_TOKEN (Actions: write trên supportflow-ai/supportflow-ai-infra)."; exit 1; }
           PAYLOAD="$(jq -n --arg sha "$GITHUB_SHA" '{ref:"main",inputs:{source_sha:$sha}}')"
-          curl -fsS -X POST \
-            -H "Accept: application/vnd.github+json" \
-            -H "Content-Type: application/json" \
-            -H "Authorization: Bearer ${INFRA_DISPATCH_TOKEN}" \
-            -H "X-GitHub-Api-Version: 2022-11-28" \
-            "https://api.github.com/repos/supportflow-ai/supportflow-ai-infra/actions/workflows/ai-service-deploy.yml/dispatches" \
-            -d "$PAYLOAD"
-          echo "Đã gửi AI Runtime Production candidate; bước deploy tiếp theo chịu Production Environment approval." >> "$GITHUB_STEP_SUMMARY"
+          API="https://api.github.com/repos/supportflow-ai/supportflow-ai-infra/actions/workflows"
+          curl -fsS -X POST -H "Accept: application/vnd.github+json" -H "Content-Type: application/json" -H "Authorization: Bearer ${INFRA_DISPATCH_TOKEN}" -H "X-GitHub-Api-Version: 2022-11-28" "$API/production-ai-candidate.yml/dispatches" -d "$PAYLOAD"
+          curl -fsS -X POST -H "Accept: application/vnd.github+json" -H "Content-Type: application/json" -H "Authorization: Bearer ${INFRA_DISPATCH_TOKEN}" -H "X-GitHub-Api-Version: 2022-11-28" "$API/production-ai-runtime-deploy.yml/dispatches" -d '{"ref":"main","inputs":{"confirm_production_ai":"DEPLOY-PRODUCTION-AI"}}'
+          echo "Đã phát hành Production AI candidate theo đúng SHA và yêu cầu Production AI deployment qua Environment approval." >> "$GITHUB_STEP_SUMMARY"

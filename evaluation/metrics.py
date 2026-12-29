@@ -74,7 +74,7 @@ def classification_report(
     }
 
 
-# Bản sao ma trận PriorityMatrix của Backend (docs/g1-doi-chieu-enum.md), CHỈ dùng để đánh giá
+# Bản sao ma trận PriorityMatrix của Backend (docs/backend-alignment.md), CHỈ dùng để đánh giá
 # ngoại tuyến (chỉ số "khớp Priority"). Dịch vụ không tính hay trả Priority; ranh giới này được
 # kiểm thử canh: gói supportflow_ai không import evaluation.
 PRIORITY_MATRIX: dict[tuple[str, str], str] = {

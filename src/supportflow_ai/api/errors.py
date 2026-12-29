@@ -11,6 +11,13 @@ from supportflow_ai.domain.errors import InvalidProviderOutputError, ProviderUna
 logger = logging.getLogger(__name__)
 
 
+_PUBLIC_UNAVAILABLE_CODES = frozenset({
+    "classifier_busy",
+    "classifier_timeout",
+    "embedding_busy",
+})
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(RequestValidationError)
     async def request_validation_error(
@@ -29,10 +36,12 @@ def register_exception_handlers(app: FastAPI) -> None:
         request: Request,
         exc: ProviderUnavailableError,
     ) -> JSONResponse:
-        logger.warning("provider_unavailable", extra={"outcome": "unavailable"})
+        raw_code = str(exc)
+        public_code = raw_code if raw_code in _PUBLIC_UNAVAILABLE_CODES else "provider_unavailable"
+        logger.warning("provider_unavailable", extra={"outcome": public_code})
         return JSONResponse(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            content={"detail": {"code": "provider_unavailable"}},
+            content={"detail": {"code": public_code}},
         )
 
     @app.exception_handler(InvalidProviderOutputError)

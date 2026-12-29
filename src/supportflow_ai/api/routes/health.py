@@ -11,13 +11,23 @@ async def live() -> dict[str, str]:
 
 @router.get("/health/ready")
 async def ready(request: Request):
-    classifier = request.app.state.classifier
-    if not classifier.ready:
+    classifiers = request.app.state.classifiers
+    if len(classifiers) == 1:
+        classifiers = (request.app.state.classifier,)
+    not_ready = [classifier.name for classifier in classifiers if not classifier.ready]
+    if not_ready:
+        if len(classifiers) == 1:
+            return JSONResponse(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                content={"status": "degraded", "classifier": classifiers[0].name},
+            )
         return JSONResponse(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            content={"status": "degraded", "classifier": classifier.name},
+            content={"status": "degraded", "classifiers_not_ready": not_ready},
         )
-    return {"status": "ready", "classifier": classifier.name}
+    if len(classifiers) == 1:
+        return {"status": "ready", "classifier": classifiers[0].name}
+    return {"status": "ready", "classifiers": sorted({c.name for c in classifiers})}
 
 
 @router.get("/health/embedding")

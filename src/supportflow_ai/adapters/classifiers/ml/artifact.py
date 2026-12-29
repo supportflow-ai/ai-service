@@ -42,13 +42,18 @@ SCHEMA_VERSION = 2
 FIELDS = frozenset({"category", "impact", "urgency"})
 STATUSES = frozenset({"dev-stub", "candidate"})
 ENVIRONMENT_KEYS = frozenset({"python", "sklearn", "numpy", "joblib"})
+HYBRID_BLEND_METHODS = frozenset({"linear", "logpool"})
+HYBRID_KEYS = frozenset({
+    "headFile", "embeddingModel", "embeddingRevision", "embeddingDimension",
+    "textPrefix", "blendMethod", "tfidfWeight", "temperature", "fallbackThreshold",
+})
 
 _REQUIRED_KEYS = frozenset({
     "schemaVersion", "name", "version", "status", "preprocessingVersion", "sourceSha",
     "classificationContractSha256", "environment", "dataset", "splitSha256", "guidelineVersion",
     "model", "thresholds", "files", "evaluation",
 })
-_OPTIONAL_KEYS = frozenset({"calibration"})
+_OPTIONAL_KEYS = frozenset({"calibration", "hybrid"})
 
 _IDENTIFIER = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -64,6 +69,19 @@ class ArtifactError(ValueError):
 
 
 @dataclass(frozen=True, slots=True)
+class HybridConfig:
+    head_file: str
+    embedding_model: str
+    embedding_revision: str
+    embedding_dimension: int
+    text_prefix: str
+    blend_method: str
+    tfidf_weight: float
+    temperature: float
+    fallback_threshold: float
+
+
+@dataclass(frozen=True, slots=True)
 class ArtifactManifest:
     root: Path
     name: str
@@ -74,6 +92,7 @@ class ArtifactManifest:
     environment: Mapping[str, str]
     contract_sha256: str
     calibrated: bool
+    hybrid: HybridConfig | None = None
 
     @property
     def model_version(self) -> str:
@@ -121,6 +140,7 @@ def load_manifest(model_dir: str | Path) -> ArtifactManifest:
             _text(value, "artifact_calibration_invalid")
 
     files = _verified_files(root, raw["files"])
+    hybrid = _hybrid(raw["hybrid"], files) if "hybrid" in raw else None
     return ArtifactManifest(
         root=root,
         name=name,
@@ -131,6 +151,7 @@ def load_manifest(model_dir: str | Path) -> ArtifactManifest:
         environment=MappingProxyType(environment),
         contract_sha256=raw["classificationContractSha256"],
         calibrated="calibration" in raw,
+        hybrid=hybrid,
     )
 
 
@@ -218,6 +239,56 @@ def _thresholds(value: object) -> dict[str, float]:
         ):
             raise ArtifactError("artifact_thresholds_invalid")
         result[field] = float(threshold)
+    return result
+
+
+def _hybrid(value: object, files: Mapping[str, str]) -> HybridConfig:
+    block = _mapping(value, HYBRID_KEYS, "artifact_hybrid_invalid")
+    head_file = _text(block["headFile"], "artifact_hybrid_invalid", limit=64)
+    if head_file not in files or head_file == "model.joblib":
+        raise ArtifactError("artifact_hybrid_invalid")
+    embedding_model = _text(block["embeddingModel"], "artifact_hybrid_invalid", limit=128)
+    embedding_revision = _text(block["embeddingRevision"], "artifact_hybrid_invalid", limit=64)
+    dimension = block["embeddingDimension"]
+    if isinstance(dimension, bool) or not isinstance(dimension, int) or dimension < 1:
+        raise ArtifactError("artifact_hybrid_invalid")
+    prefix = block["textPrefix"]
+    if not isinstance(prefix, str) or len(prefix) > 32:
+        raise ArtifactError("artifact_hybrid_invalid")
+    blend_method = _text(block["blendMethod"], "artifact_hybrid_invalid", limit=16)
+    if blend_method not in HYBRID_BLEND_METHODS:
+        raise ArtifactError("artifact_hybrid_invalid")
+    tfidf_weight = _bounded_float(
+        block["tfidfWeight"], 0.0, 1.0, "artifact_hybrid_invalid", exclusive_bounds=True,
+    )
+    temperature = _bounded_float(block["temperature"], 0.05, 10.0, "artifact_hybrid_invalid")
+    fallback_threshold = _bounded_float(
+        block["fallbackThreshold"], 0.0, 1.0, "artifact_hybrid_invalid",
+    )
+    return HybridConfig(
+        head_file=head_file,
+        embedding_model=embedding_model,
+        embedding_revision=embedding_revision,
+        embedding_dimension=dimension,
+        text_prefix=prefix,
+        blend_method=blend_method,
+        tfidf_weight=tfidf_weight,
+        temperature=temperature,
+        fallback_threshold=fallback_threshold,
+    )
+
+
+def _bounded_float(
+    value: object, low: float, high: float, code: str, *, exclusive_bounds: bool = False,
+) -> float:
+    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+        raise ArtifactError(code)
+    result = float(value)
+    if exclusive_bounds:
+        if not low < result < high:
+            raise ArtifactError(code)
+    elif not low <= result <= high:
+        raise ArtifactError(code)
     return result
 
 
