@@ -236,6 +236,8 @@ def test_provider_unavailable_preserves_only_safe_public_codes(raw_code, expecte
     assert response.status_code == 503
     assert response.json() == {"detail": {"code": expected_code}}
 
+
+
 def test_isolated_production_primary_token_is_production_caller():
     app = create_app(
         Settings(
