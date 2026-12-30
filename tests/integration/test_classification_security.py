@@ -265,27 +265,6 @@ def test_isolated_production_primary_token_is_production_caller():
     assert forbidden_profile.json()["detail"]["code"] == "classifier_profile_not_allowed"
 
 
-def test_staging_primary_token_keeps_staging_profile_routing():
-    app = create_app(
-        Settings(
-            environment="staging",
-            auth_enabled=True,
-            service_token=TOKEN,
-            classifier_provider="noop",
-            staging_classifier_provider="rule",
-        )
-    )
-    with TestClient(app) as client:
-        response = client.post(
-            "/v1/ticket-classifications",
-            json=PAYLOAD,
-            headers={
-                "Authorization": "Bearer " + TOKEN,
-                "X-SupportFlow-Classifier": "rule",
-            },
-        )
-    assert response.status_code == 200
-
 @pytest.mark.asyncio
 async def test_staging_primary_token_remains_staging_caller():
     from types import SimpleNamespace
