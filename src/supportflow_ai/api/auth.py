@@ -43,4 +43,9 @@ async def require_service_bearer(
             detail={"code": "invalid_service_credential"},
             headers={"WWW-Authenticate": "Bearer"},
         )
-    request.state.service_caller = "staging" if is_staging else "production"
+    if settings.environment == "production" and settings.additional_service_token is None:
+        # An isolated Production runtime has one primary token, which identifies
+        # its caller as Production rather than Staging.
+        request.state.service_caller = "production"
+    else:
+        request.state.service_caller = "staging" if is_staging else "production"
