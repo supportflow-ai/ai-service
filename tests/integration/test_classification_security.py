@@ -235,3 +235,62 @@ def test_provider_unavailable_preserves_only_safe_public_codes(raw_code, expecte
         response = client.post("/v1/ticket-classifications", json=PAYLOAD)
     assert response.status_code == 503
     assert response.json() == {"detail": {"code": expected_code}}
+
+
+
+def test_isolated_production_primary_token_is_production_caller():
+    app = create_app(
+        Settings(
+            environment="production",
+            auth_enabled=True,
+            service_token=TOKEN,
+            classifier_provider="rule",
+        )
+    )
+    with TestClient(app) as client:
+        accepted = client.post(
+            "/v1/ticket-classifications",
+            json=PAYLOAD,
+            headers={"Authorization": "Bearer " + TOKEN},
+        )
+        assert accepted.status_code == 200
+
+        forbidden_profile = client.post(
+            "/v1/ticket-classifications",
+            json=PAYLOAD,
+            headers={
+                "Authorization": "Bearer " + TOKEN,
+                "X-SupportFlow-Classifier": "rule",
+            },
+        )
+    assert forbidden_profile.status_code == 403
+    assert forbidden_profile.json()["detail"]["code"] == "classifier_profile_not_allowed"
+
+
+@pytest.mark.asyncio
+async def test_staging_primary_token_remains_staging_caller():
+    from types import SimpleNamespace
+
+    from fastapi.security import HTTPAuthorizationCredentials
+
+    from supportflow_ai.api.auth import require_service_bearer
+
+    request = SimpleNamespace(
+        app=SimpleNamespace(
+            state=SimpleNamespace(
+                settings=Settings(
+                    _env_file=None,
+                    environment="staging",
+                    auth_enabled=True,
+                    service_token=TOKEN,
+                    classifier_provider="rule",
+                )
+            )
+        ),
+        state=SimpleNamespace(),
+    )
+    await require_service_bearer(
+        request,
+        HTTPAuthorizationCredentials(scheme="Bearer", credentials=TOKEN),
+    )
+    assert request.state.service_caller == "staging"
