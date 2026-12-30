@@ -285,3 +285,31 @@ def test_staging_primary_token_keeps_staging_profile_routing():
             },
         )
     assert response.status_code == 200
+
+@pytest.mark.asyncio
+async def test_staging_primary_token_remains_staging_caller():
+    from types import SimpleNamespace
+
+    from fastapi.security import HTTPAuthorizationCredentials
+
+    from supportflow_ai.api.auth import require_service_bearer
+
+    request = SimpleNamespace(
+        app=SimpleNamespace(
+            state=SimpleNamespace(
+                settings=Settings(
+                    _env_file=None,
+                    environment="staging",
+                    auth_enabled=True,
+                    service_token=TOKEN,
+                    classifier_provider="rule",
+                )
+            )
+        ),
+        state=SimpleNamespace(),
+    )
+    await require_service_bearer(
+        request,
+        HTTPAuthorizationCredentials(scheme="Bearer", credentials=TOKEN),
+    )
+    assert request.state.service_caller == "staging"
