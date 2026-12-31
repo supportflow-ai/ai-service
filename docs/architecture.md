@@ -41,7 +41,7 @@ Nguyên tắc hợp đồng phân loại v1:
 | `GET /health/ready` | Readiness phân loại: `rule` trả `200`, `noop` trả `503`, `ml` trả `200` khi nạp thành công artifact đã kiểm SHA-256 (lỗi trả `503`) |
 | `GET /health/embedding` | Readiness embedding (`local-e5`): `200` khi sẵn sàng, `503` khi tắt (`noop`) hoặc lỗi |
 
-Các route sức khỏe không yêu cầu Bearer dịch vụ. Xem [routes/health.py](../src/supportflow_ai/api/routes/health.py).
+Các route sức khỏe không yêu cầu Bearer dịch vụ. Dịch vụ không cung cấp `/api/v1/info`; probe vận hành dùng `/health/live`, `/health/ready` và `/health/embedding`. Xem [routes/health.py](../src/supportflow_ai/api/routes/health.py).
 
 ## 4. Provider phân loại (`SUPPORTFLOW_AI_CLASSIFIER_PROVIDER`)
 
@@ -60,7 +60,7 @@ Các thành phần trong `adapters/classifiers/ml/`:
 - `artifact.py`: kiểm SHA-256 từng file, chặn path traversal/symlink, áp ngưỡng abstain theo từng trường.
 - `inference.py`: `BoundedInference` chạy suy luận CPU trong executor riêng, giới hạn đồng thời và hàng chờ, quá hạn trả `503 classifier_busy`.
 
-Log `classification_completed` chỉ ghi `provider` và `model_version`, không ghi nội dung phiếu hay PII. Chi tiết kế hoạch mô hình: [ml-classifier-plan.md](ml-classifier-plan.md).
+Log `classification_completed` ghi `provider`, `model_version` và `hybrid_active` thực tế theo từng request, không ghi nội dung phiếu hay PII. Chi tiết kế hoạch mô hình: [ml-classifier-plan.md](ml-classifier-plan.md).
 
 ## 5. Embedding, Knowledge và RAG
 
