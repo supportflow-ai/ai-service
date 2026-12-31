@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
+import logging
 from pathlib import Path
 
 import joblib
@@ -17,13 +19,18 @@ from supportflow_ai.adapters.classifiers.ml.artifact import (
     ArtifactError,
     load_manifest,
 )
-from supportflow_ai.adapters.classifiers.ml.provider import MODEL_FILE, MlClassifier
+from supportflow_ai.adapters.classifiers.ml.provider import (
+    MODEL_FILE,
+    MlClassifier,
+    _embed_for_hybrid,
+)
 from supportflow_ai.adapters.markdown_chunker import DeterministicMarkdownChunker
 from supportflow_ai.application.embedding.index import PrepareKnowledgeIndex
 from supportflow_ai.config import Settings
 from supportflow_ai.domain.classification import SuggestionField
 from supportflow_ai.domain.knowledge import PROFILE
 from supportflow_ai.main import create_app
+from supportflow_ai.observability.logging import JsonFormatter
 from tests.unit.ml_artifact_helper import (
     TRAINING_PAIRS,
     build_model_bytes,
@@ -348,3 +355,267 @@ def test_non_hybrid_artifact_still_loads_with_embedder_attached(tmp_path):
         assert not classifier.hybrid_active
     finally:
         classifier.close()
+
+
+class _JsonLogCapture(logging.Handler):
+    def __init__(self) -> None:
+        super().__init__()
+        self.lines: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.lines.append(JsonFormatter().format(record))
+
+
+def _post_and_capture_completed_log(app, *, title: str, description: str) -> tuple[dict, str]:
+    payload = {
+        "requestId": "00000000-0000-0000-0000-000000000001",
+        "ticketId": "00000000-0000-0000-0000-000000000002",
+        "ticketRevision": 1,
+        "inputHash": "e737e044b7ef976a6f2f2e97f1f2aaee633a2205cc16d051316bf2139d5dc02c",
+        "title": title,
+        "description": description,
+    }
+    handler = _JsonLogCapture()
+    root = logging.getLogger()
+    root.addHandler(handler)
+    try:
+        with TestClient(app) as client:
+            response = client.post("/v1/ticket-classifications", json=payload)
+    finally:
+        root.removeHandler(handler)
+    assert response.status_code == 200
+    body = response.json()
+    assert "hybrid_active" not in body
+    assert "hybridActive" not in body
+    all_text = "\n".join(handler.lines)
+    parsed = [json.loads(line) for line in handler.lines]
+    completed = next(entry for entry in parsed if entry["message"] == "classification_completed")
+    return completed, all_text
+
+
+def test_completed_log_reports_hybrid_active_true_when_hybrid_runs(tmp_path):
+    embedder = DeterministicFakeEmbedder()
+    _write_hybrid_artifact(tmp_path, embedder)
+    preparer = PrepareKnowledgeIndex(DeterministicMarkdownChunker(_SimpleTokenizer()), embedder)
+    app = create_app(
+        Settings(
+            _env_file=None,
+            auth_enabled=False,
+            classifier_provider="ml",
+            classifier_model_dir=str(tmp_path),
+        ),
+        index_preparer=preparer,
+    )
+    marker = "NOI-DUNG-MAT-HYBRID-OK-9911"
+    entry, raw_logs = _post_and_capture_completed_log(
+        app, title=f"vpn không kết nối được {marker}", description=marker,
+    )
+    assert entry["provider"] == "ml"
+    assert entry["hybrid_active"] is True
+    assert marker not in raw_logs
+
+
+def test_completed_log_reports_hybrid_active_false_without_embedder(tmp_path):
+    embedder = DeterministicFakeEmbedder()
+    _write_hybrid_artifact(tmp_path, embedder, threshold=0.99, fallback_threshold=0.0)
+    app = create_app(
+        Settings(
+            _env_file=None,
+            auth_enabled=False,
+            classifier_provider="ml",
+            classifier_model_dir=str(tmp_path),
+        ),
+    )
+    marker = "NOI-DUNG-MAT-NO-EMB-9912"
+    entry, raw_logs = _post_and_capture_completed_log(
+        app, title=f"vpn không kết nối được {marker}", description=marker,
+    )
+    assert entry["provider"] == "ml"
+    assert entry["hybrid_active"] is False
+    assert marker not in raw_logs
+
+
+@pytest.mark.parametrize(
+    "exc_factory",
+    [
+        lambda: TimeoutError("embedder_busy"),
+        lambda: RuntimeError("secret-provider-error-detail"),
+    ],
+)
+def test_completed_log_reports_hybrid_active_false_when_embedder_falls_back(tmp_path, exc_factory):
+    base_embedder = DeterministicFakeEmbedder()
+    _write_hybrid_artifact(tmp_path, base_embedder, threshold=0.99, fallback_threshold=0.0)
+
+    class FailingEmbedder(DeterministicFakeEmbedder):
+        def embed_one(self, text: str, *, timeout_s: float | None = None):
+            raise exc_factory()
+
+    failing = FailingEmbedder()
+    preparer = PrepareKnowledgeIndex(DeterministicMarkdownChunker(_SimpleTokenizer()), failing)
+    app = create_app(
+        Settings(
+            _env_file=None,
+            auth_enabled=False,
+            classifier_provider="ml",
+            classifier_model_dir=str(tmp_path),
+        ),
+        index_preparer=preparer,
+    )
+    # Trước request cờ tĩnh vẫn là True; log của request fallback BẮT BUỘC là False.
+    assert app.state.classifier.hybrid_active is True
+    marker = "NOI-DUNG-MAT-FALLBACK-9913"
+    entry, raw_logs = _post_and_capture_completed_log(
+        app, title=f"vpn không kết nối được {marker}", description=marker,
+    )
+    assert entry["provider"] == "ml"
+    assert entry["hybrid_active"] is False
+    assert marker not in raw_logs
+    assert "secret-provider-error-detail" not in raw_logs
+
+
+def test_completed_log_tracks_hybrid_active_per_request_without_cross_talk(tmp_path):
+    base_embedder = DeterministicFakeEmbedder()
+    _write_hybrid_artifact(tmp_path, base_embedder, threshold=0.99, fallback_threshold=0.0)
+    state = {"fail": False}
+
+    class FlakyEmbedder(DeterministicFakeEmbedder):
+        def embed_one(self, text: str, *, timeout_s: float | None = None):
+            if state["fail"]:
+                raise TimeoutError("embedder_busy")
+            return super().embed_one(text, timeout_s=timeout_s)
+
+    flaky = FlakyEmbedder()
+    preparer = PrepareKnowledgeIndex(DeterministicMarkdownChunker(_SimpleTokenizer()), flaky)
+    app = create_app(
+        Settings(
+            _env_file=None,
+            auth_enabled=False,
+            classifier_provider="ml",
+            classifier_model_dir=str(tmp_path),
+        ),
+        index_preparer=preparer,
+    )
+    def _post_with_client(client, *, title: str, description: str) -> dict:
+        payload = {
+            "requestId": "00000000-0000-0000-0000-000000000001",
+            "ticketId": "00000000-0000-0000-0000-000000000002",
+            "ticketRevision": 1,
+            "inputHash": "e737e044b7ef976a6f2f2e97f1f2aaee633a2205cc16d051316bf2139d5dc02c",
+            "title": title,
+            "description": description,
+        }
+        handler = _JsonLogCapture()
+        root = logging.getLogger()
+        root.addHandler(handler)
+        try:
+            response = client.post("/v1/ticket-classifications", json=payload)
+        finally:
+            root.removeHandler(handler)
+        assert response.status_code == 200
+        parsed = [json.loads(line) for line in handler.lines]
+        return next(entry for entry in parsed if entry["message"] == "classification_completed")
+
+    with TestClient(app) as client:
+        state["fail"] = True
+        fallback_entry = _post_with_client(
+            client, title="vpn không kết nối được", description="máy tính mất kết nối vpn",
+        )
+        state["fail"] = False
+        hybrid_entry = _post_with_client(
+            client, title="vpn không kết nối được", description="máy tính mất kết nối vpn",
+        )
+    assert fallback_entry["hybrid_active"] is False
+    assert hybrid_entry["hybrid_active"] is True
+
+
+async def test_zero_vector_falls_back_to_tfidf_via_trace_and_http(tmp_path):
+    base_embedder = DeterministicFakeEmbedder()
+    _write_hybrid_artifact(tmp_path, base_embedder, threshold=0.99, fallback_threshold=0.0)
+    expected_proba = joblib.load(tmp_path / MODEL_FILE).predict_proba(
+        ["vpn không kết nối được\nvpn khong ket noi duoc"],
+    )[0]
+
+    class ZeroVectorEmbedder(DeterministicFakeEmbedder):
+        def embed_one(self, text: str, *, timeout_s: float | None = None):
+            return [0.0] * self.dimension
+
+    zero_embedder = ZeroVectorEmbedder()
+    classifier = _make_ml(tmp_path, embedder=zero_embedder)
+    try:
+        assert classifier.hybrid_active is True
+        with capture_logs(PROVIDER_LOGGER) as logs:
+            pred, hybrid_used = await classifier.classify_with_trace(
+                title="vpn không kết nối được", description="",
+            )
+    finally:
+        classifier.close()
+    assert hybrid_used is False
+    assert pred.suggestions[0].value.value in {"VPN", "PRINT", "ACC"}
+    assert pred.suggestions[0].score == pytest.approx(float(expected_proba.max()))
+    assert any("ml_hybrid_fallback reason=embedder_failed" in msg for msg in logs.messages())
+
+    preparer = PrepareKnowledgeIndex(
+        DeterministicMarkdownChunker(_SimpleTokenizer()), zero_embedder,
+    )
+    app = create_app(
+        Settings(
+            _env_file=None,
+            auth_enabled=False,
+            classifier_provider="ml",
+            classifier_model_dir=str(tmp_path),
+        ),
+        index_preparer=preparer,
+    )
+    assert app.state.classifier.hybrid_active is True
+    marker = "NOI-DUNG-MAT-ZERO-VEC-9914"
+    entry, raw_logs = _post_and_capture_completed_log(
+        app, title=f"vpn không kết nối được {marker}", description=marker,
+    )
+    assert entry["provider"] == "ml"
+    assert entry["hybrid_active"] is False
+    assert "ml_hybrid_fallback reason=embedder_failed" in raw_logs
+    assert marker not in raw_logs
+
+
+@pytest.mark.parametrize(
+    "bad_vector",
+    [
+        [0.0] * DIM,
+        [-0.0] * DIM,
+        [float("nan")] * DIM,
+        [float("inf")] * DIM,
+        [1e308] * DIM,
+        [True] * DIM,
+        b"\x01" * DIM,
+        [],
+        [1.0] * (DIM - 1),
+        [10**400] * DIM,
+    ],
+)
+def test_embed_for_hybrid_rejects_zero_and_invalid_vectors(tmp_path, bad_vector):
+    base_embedder = DeterministicFakeEmbedder()
+    _write_hybrid_artifact(tmp_path, base_embedder)
+    hybrid = load_manifest(tmp_path).hybrid
+    assert hybrid is not None
+
+    class BadVectorEmbedder(DeterministicFakeEmbedder):
+        def embed_one(self, text: str, *, timeout_s: float | None = None):
+            return bad_vector
+
+    with pytest.raises(ValueError, match="invalid_embedding_vector"):
+        _embed_for_hybrid(BadVectorEmbedder(), "vpn", hybrid, timeout_s=1.0)
+
+
+def test_embed_for_hybrid_accepts_small_nonzero_vector_without_underflow(tmp_path):
+    base_embedder = DeterministicFakeEmbedder()
+    _write_hybrid_artifact(tmp_path, base_embedder)
+    hybrid = load_manifest(tmp_path).hybrid
+    assert hybrid is not None
+
+    class TinyVectorEmbedder(DeterministicFakeEmbedder):
+        def embed_one(self, text: str, *, timeout_s: float | None = None):
+            return [1e-200] * DIM
+
+    vector = _embed_for_hybrid(TinyVectorEmbedder(), "vpn", hybrid, timeout_s=1.0)
+    assert len(vector) == DIM
+    assert vector == [1e-200] * DIM

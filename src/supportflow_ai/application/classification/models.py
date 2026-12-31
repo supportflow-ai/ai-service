@@ -26,3 +26,4 @@ class ClassificationResult:
     # Truy vết (chỉ ghi log), không thuộc body hợp đồng v1.
     provider: str
     model_version: str | None = None
+    hybrid_active: bool = False
