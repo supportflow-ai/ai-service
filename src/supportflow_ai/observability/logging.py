@@ -14,7 +14,8 @@ class JsonFormatter(logging.Formatter):
             "message": record.getMessage(),
         }
         for key in (
-            "request_id", "ticket_id", "provider", "model_version", "duration_ms", "outcome",
+            "request_id", "ticket_id", "provider", "model_version", "hybrid_active",
+            "duration_ms", "outcome",
         ):
             value = getattr(record, key, None)
             if value is not None:

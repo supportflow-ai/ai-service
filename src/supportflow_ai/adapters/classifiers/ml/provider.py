@@ -127,6 +127,12 @@ class MlClassifier:
         return self._manifest.model_version if self.ready and self._manifest else None
 
     async def classify(self, *, title: str, description: str) -> ClassificationPrediction:
+        prediction, _ = await self.classify_with_trace(title=title, description=description)
+        return prediction
+
+    async def classify_with_trace(
+        self, *, title: str, description: str,
+    ) -> tuple[ClassificationPrediction, bool]:
         if not self.ready or self._closed:
             raise ProviderUnavailableError("classification_provider_not_ready")
         text = model_input(title, description)
@@ -134,7 +140,7 @@ class MlClassifier:
         # Impact/Urgency theo rubric E0 (chỉ High), độc lập với model Category.
         severity = infer_severity(normalize(f"{title}\n{description}"))
         try:
-            label, probability, threshold = await self._runner.run(
+            label, probability, threshold, hybrid_used = await self._runner.run(
                 self._predict, text, semantic_base,
             )
         except ProviderUnavailableError:
@@ -145,27 +151,27 @@ class MlClassifier:
         if manifest is None:
             raise ProviderUnavailableError("classification_provider_not_ready")
         if probability < threshold:
-            return ClassificationPrediction(suggestions=severity)
+            return ClassificationPrediction(suggestions=severity), hybrid_used
         # Dev-stub không bao giờ phát điểm; candidate chỉ phát điểm khi đã hiệu chỉnh.
         score = probability if manifest.calibrated and manifest.status == "candidate" else None
         suggestion = Suggestion(SuggestionField.CATEGORY, Category(label), score)
-        return ClassificationPrediction(suggestions=(suggestion, *severity))
+        return ClassificationPrediction(suggestions=(suggestion, *severity)), hybrid_used
 
     def close(self) -> None:
         self._closed = True
         self._runner.close()
 
-    def _predict(self, text: str, semantic_base: str) -> tuple[str, float, float]:
+    def _predict(self, text: str, semantic_base: str) -> tuple[str, float, float, bool]:
         manifest = self._manifest
         assert manifest is not None
         p_tfidf = self._model.predict_proba([text])[0]
         hybrid = manifest.hybrid
         if hybrid is None or self._e5_head is None:
-            return self._top1(p_tfidf, manifest.thresholds["category"])
+            return (*self._top1(p_tfidf, manifest.thresholds["category"]), False)
 
         embedder = self._embedder
         if embedder is None or not getattr(embedder, "ready", False):
-            return self._top1(p_tfidf, hybrid.fallback_threshold)
+            return (*self._top1(p_tfidf, hybrid.fallback_threshold), False)
 
         try:
             vector = _embed_for_hybrid(
@@ -177,12 +183,12 @@ class MlClassifier:
             )
         except TimeoutError:
             logger.warning("ml_hybrid_fallback reason=embedder_busy")
-            return self._top1(p_tfidf, hybrid.fallback_threshold)
+            return (*self._top1(p_tfidf, hybrid.fallback_threshold), False)
         except Exception:
             logger.warning("ml_hybrid_fallback reason=embedder_failed")
-            return self._top1(p_tfidf, hybrid.fallback_threshold)
+            return (*self._top1(p_tfidf, hybrid.fallback_threshold), False)
 
-        return self._top1(blended, manifest.thresholds["category"])
+        return (*self._top1(blended, manifest.thresholds["category"]), True)
 
     def _top1(self, probabilities: Any, threshold: float) -> tuple[str, float, float]:
         index = int(probabilities.argmax())
@@ -239,19 +245,35 @@ def _embed_for_hybrid(
         raw_vector = embed_one(prefixed, timeout_s=timeout_s)
     else:
         vectors = embedder.embed_many([prefixed])
-        if not isinstance(vectors, Sequence) or len(vectors) != 1:
+        if (
+            not isinstance(vectors, Sequence)
+            or isinstance(vectors, str | bytes | bytearray)
+            or len(vectors) != 1
+        ):
             raise ValueError("embedding_count_mismatch")
         raw_vector = vectors[0]
     if (
         not isinstance(raw_vector, Sequence)
+        or isinstance(raw_vector, str | bytes | bytearray)
         or len(raw_vector) != hybrid.embedding_dimension
-        or any(
-            isinstance(value, bool) or not isinstance(value, Real) or not math.isfinite(value)
-            for value in raw_vector
-        )
     ):
         raise ValueError("invalid_embedding_vector")
-    return [float(value) for value in raw_vector]
+    vector: list[float] = []
+    for value in raw_vector:
+        if isinstance(value, bool) or not isinstance(value, Real):
+            raise ValueError("invalid_embedding_vector")
+        try:
+            scalar = float(value)
+        except OverflowError as exc:
+            raise ValueError("invalid_embedding_vector") from exc
+        if not math.isfinite(scalar):
+            raise ValueError("invalid_embedding_vector")
+        vector.append(scalar)
+    # math.hypot tránh tràn/mất chính xác giả với vector nhỏ hoặc lớn, đồng thời bắt vector 0.
+    norm = math.hypot(*vector)
+    if not math.isfinite(norm) or norm <= 0.0:
+        raise ValueError("invalid_embedding_vector")
+    return vector
 
 
 def _blend_and_scale(

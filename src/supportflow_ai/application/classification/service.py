@@ -20,11 +20,19 @@ class ClassifyTicket:
         self._classifier = classifier
 
     async def execute(self, command: ClassificationCommand) -> ClassificationResult:
+        classify_with_trace = getattr(self._classifier, "classify_with_trace", None)
         try:
-            prediction = await self._classifier.classify(
-                title=command.title,
-                description=command.description,
-            )
+            if callable(classify_with_trace):
+                prediction, hybrid_active = await classify_with_trace(
+                    title=command.title,
+                    description=command.description,
+                )
+            else:
+                prediction = await self._classifier.classify(
+                    title=command.title,
+                    description=command.description,
+                )
+                hybrid_active = False
         except ValueError as exc:
             # Bất biến domain (Suggestion, ClassificationPrediction) bị vi phạm trong provider:
             # trả 503 có kiểm soát thay vì 500, không lộ chi tiết.
@@ -39,4 +47,5 @@ class ClassifyTicket:
             prediction=prediction,
             provider=self._classifier.name,
             model_version=self._classifier.model_version,
+            hybrid_active=bool(hybrid_active),
         )
