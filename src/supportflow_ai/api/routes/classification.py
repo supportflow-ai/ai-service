@@ -65,6 +65,7 @@ async def classify_ticket(
             "ticket_id": str(result.ticket_id),
             "provider": result.provider,
             "model_version": result.model_version,
+            "hybrid_active": result.hybrid_active,
             "duration_ms": round((perf_counter() - started) * 1000, 2),
             "outcome": "success",
         },

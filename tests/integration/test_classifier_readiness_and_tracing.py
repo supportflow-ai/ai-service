@@ -109,6 +109,7 @@ def test_completed_log_records_provider_and_model_version():
     entry = _completed_log(_app_with(_ArtifactClassifier(ready=True)))
     assert entry["provider"] == "ml"
     assert entry["model_version"] == "tfidf-lr@2026.12.1"
+    assert entry["hybrid_active"] is False
 
 
 def test_completed_log_omits_model_version_for_rule_provider():
@@ -116,6 +117,22 @@ def test_completed_log_omits_model_version_for_rule_provider():
     entry = _completed_log(app)
     assert entry["provider"] == "rule"
     assert "model_version" not in entry
+    assert entry["hybrid_active"] is False
+
+
+def test_noop_provider_returns_503_without_logging_classification_completed():
+    app = create_app(Settings(environment="test", auth_enabled=False, classifier_provider="noop"))
+    handler = _Capture()
+    root = logging.getLogger()
+    root.addHandler(handler)
+    try:
+        with TestClient(app) as client:
+            response = client.post("/v1/ticket-classifications", json=PAYLOAD)
+    finally:
+        root.removeHandler(handler)
+    assert response.status_code == 503
+    lines = [json.loads(line) for line in handler.lines]
+    assert not any(line["message"] == "classification_completed" for line in lines)
 
 
 def test_tracing_does_not_change_the_response_body_or_headers():
